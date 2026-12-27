@@ -37,7 +37,13 @@ download-list selection by a full page / to the ends.
 - [ ] Canvas v2: responsive custom columns (`ui.column.render/hide/show`,
       `ui.canvas_color`, collapsed views) — the big one (`ui_pyroscope.cc`)
 - [ ] Footer sparklines (`network.history.*`, braille rate graphs)
-- [ ] Item search (`ui.find.*`, Ctrl-F)
+- [x] **Item search** — `ui.find.*`, Ctrl-F (patch:
+      `patches/0005-command-ui-find.patch`). Ctrl-F opens a "find"
+      prompt; Enter jumps focus to the next download whose name matches
+      (case-insensitive, wraps around; logs the PS not-found message on
+      a miss). Note: in the default emacs keymap style ^F doubles as
+      RT_KEY_RIGHT (detail view) — like upstream PS it gets repurposed
+      for find; arrow-right still opens the detail view.
 - [ ] Custom + progress colors (`ui.color.custom1-9`, `ui.color.progress0-120`)
 - [x] **`ui.bind_key`** — runtime key bindings (patch:
       `patches/0002-command-ui-bind-key.patch`). Verified end-to-end:

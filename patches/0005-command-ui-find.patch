@@ -1,0 +1,132 @@
+--- a/src/command_ui.cc
++++ b/src/command_ui.cc
+@@ -9,6 +9,7 @@
+ #include <regex>
+ #include <torrent/utils/log.h>
+ 
++#include "core/download.h"
+ #include "core/manager.h"
+ #include "core/view_manager.h"
+ #include "display/canvas.h"
+@@ -618,6 +619,54 @@
+   return control->ui()->download_list()->current_view()->name();
+ }
+ 
++// rTorrent-PS port (ui_pyroscope.cc): item search — move focus to the
++// next download whose name matches ui.find.term (case-insensitive,
++// wrapping from the current position).
++//
++// Simplification vs PS: PS consults a "displayname" custom field first
++// (a pyroscope-only convention); the classic UI shows info names, so
++// search those only.
++torrent::Object
++ui_find_next() {
++  const std::string term = rpc::call_command_string("ui.find.term");
++
++  if (term.empty())
++    return torrent::Object();
++
++  std::string lower_term = term;
++  std::transform(lower_term.begin(), lower_term.end(), lower_term.begin(), ::tolower);
++
++  ui::DownloadList* dl_list = control->ui()->download_list();
++  core::View* dl_view = dl_list->current_view();
++
++  if (dl_view->empty_visible()) {
++    control->core()->push_log_std("This view is empty, nothing to find!");
++    return torrent::Object();
++  }
++
++  auto start = dl_view->focus() == dl_view->end_visible() ? dl_view->begin_visible() : dl_view->focus();
++  auto itr = start;
++  bool found = false;
++
++  do {
++    if (++itr == dl_view->end_visible())
++      itr = dl_view->begin_visible();
++
++    std::string name = (*itr)->info()->name().str();
++    std::transform(name.begin(), name.end(), name.begin(), ::tolower);
++    found = name.find(lower_term) != std::string::npos;
++  } while (!found && itr != start);
++
++  if (!found) {
++    control->core()->push_log_std("Cannot find anything matching '" + lower_term + "'");
++  } else if (itr != dl_view->focus()) {
++    dl_view->set_focus(itr);
++    dl_view->set_last_changed();
++  }
++
++  return torrent::Object();
++}
++
+ torrent::Object
+ cmd_ui_unfocus_download(core::Download* download) {
+   control->ui()->download_list()->unfocus_download(download);
+@@ -956,6 +1005,8 @@
+   CMD2_DL          ("ui.unfocus_download",   std::bind(&cmd_ui_unfocus_download, std::placeholders::_1));
+   CMD2_ANY         ("ui.current_view",       std::bind(&cmd_ui_current_view));
+   CMD2_ANY_STRING  ("ui.current_view.set",   std::bind(&cmd_ui_set_view, std::placeholders::_2));
++  CMD2_ANY          ("ui.find.next",          std::bind(&ui_find_next));
++  CMD2_VAR_STRING   ("ui.find.term",          "");
+   CMD2_ANY          ("ui.bind_key",           &apply_ui_bind_key);
+   CMD2_VAR_VALUE    ("ui.bind_key.verbose",   1);
+ 
+--- a/src/ui/download_list.h
++++ b/src/ui/download_list.h
+@@ -61,6 +61,7 @@
+     INPUT_CHANGE_DIRECTORY,
+     INPUT_COMMAND,
+     INPUT_FILTER,
++    INPUT_FIND,
+     INPUT_EOI
+   } Input;
+ 
+--- a/src/ui/download_list.cc
++++ b/src/ui/download_list.cc
+@@ -270,6 +270,10 @@
+     }
+     break;
+ 
++  case INPUT_FIND:
++    title = "find";
++    break;
++
+   default:
+     throw torrent::internal_error("DownloadList::receive_view_input(...) Invalid input type.");
+   }
+@@ -361,6 +365,11 @@
+       }
+       break;
+ 
++    case INPUT_FIND:
++      rpc::call_command("ui.find.term.set", torrent::utils::trim_spaces_str(input->str()), rpc::make_target());
++      rpc::call_command("ui.find.next", torrent::Object(), rpc::make_target());
++      break;
++
+     default:
+       throw torrent::internal_error("DownloadList::receive_exit_input(...) Invalid input type.");
+     }
+@@ -383,6 +392,7 @@
+   m_bindings['\x0F']        = std::bind(&DownloadList::receive_view_input, this, INPUT_CHANGE_DIRECTORY);
+   m_bindings['X' - '@']     = std::bind(&DownloadList::receive_view_input, this, INPUT_COMMAND);
+   m_bindings['F']           = std::bind(&DownloadList::receive_view_input, this, INPUT_FILTER);
++  m_bindings['F' - '@']     = std::bind(&DownloadList::receive_view_input, this, INPUT_FIND);
+ 
+   m_uiArray[DISPLAY_LOG]->bindings()[KEY_LEFT] =
+     m_uiArray[DISPLAY_LOG]->bindings()[control->ui()->navigation_key(RT_KEY_LEFT)] =
+@@ -391,6 +401,14 @@
+   m_uiArray[DISPLAY_DOWNLOAD_LIST]->bindings()[KEY_RIGHT] =
+     m_uiArray[DISPLAY_DOWNLOAD_LIST]->bindings()[control->ui()->navigation_key(RT_KEY_RIGHT)] = std::bind(&DownloadList::activate_display, this, DISPLAY_DOWNLOAD);
+   m_uiArray[DISPLAY_DOWNLOAD_LIST]->bindings()[control->ui()->navigation_key(RT_KEY_DISPLAY_LOG)] = std::bind(&DownloadList::activate_display, this, DISPLAY_LOG);
++
++  // rTorrent-PS port: in the emacs keymap style ^F is also
++  // RT_KEY_RIGHT (the detail view); PS repurposed ^F for find, so
++  // steal it here too. Arrow-right still opens the detail view. (In
++  // the vi style ^F is unbound; the m_bindings entry above covers
++  // find there.)
++  if (control->ui()->navigation_key(RT_KEY_RIGHT) == 'F' - '@')
++    m_uiArray[DISPLAY_DOWNLOAD_LIST]->bindings()['F' - '@'] = std::bind(&DownloadList::receive_view_input, this, INPUT_FIND);
+ }
+ 
+ }
