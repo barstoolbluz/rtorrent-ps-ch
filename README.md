@@ -21,6 +21,10 @@ download-list selection by a full page / to the ends.
   complete, seeding, stopped, queued, incomplete, leeching, odd, even)
   with `.set` variants and `Canvas::build_colors()`.
 - String commands (`string.contains`, `string.starts_with`, ...).
+- **Throttle-speed display**: `ui.status.throttle.up.set`/`.down.set`,
+  `retrieve_throttle_value` and the statusbar rendering (`[Throttle
+  100(|50) / off KB] [Rate ...]`) all landed natively in 0.16.x —
+  nothing to port.
 - Security fixes: DHT DoS (0.16.32), assorted issues (0.16.29+), DHT IPv6.
 
 ### Still to port from rTorrent-PS-CH
@@ -65,7 +69,15 @@ download-list selection by a full page / to the ends.
       status bar, peer-list rates and the info-tab memory/diskspace
       fields (via `convert.xb`, extended up to YB). Verified:
       `0.0K / 2.0G` rows, `1.5M`/`1.0G` command output.
-- [ ] Small features: log timestamps, throttle-speed display, ...
+- [x] **log.messages** — timestamped file output of UI-level log
+      messages (patch: `patches/0006-core-log-messages.patch`).
+      `log.messages = /path/to/file` appends every push_log message
+      (`print=` output, UI notices, scheduled-command failures) with
+      `YYYY-MM-DD HH:MM:SS` timestamps; an empty argument closes the
+      file. 0.16.32's own `log.open_file` covers the libtorrent log
+      groups (epoch-stamped) but not these UI-level messages, which
+      otherwise only reach the UI log buffers — this fills the gap for
+      daemonized runs.
 
 ### Migration notes from 0.9.x rcs
 

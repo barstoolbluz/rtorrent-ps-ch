@@ -74,13 +74,15 @@ let
     # rTorrent-PS ports land here, one patch per feature. Currently:
     # d.tracker_domain (view sorting/filtering by tracker), ui.bind_key
     # (runtime key bindings), trackers.alias (friendly tracker names),
-    # human-readable sizes and item search (ui.find.*, Ctrl-F).
+    # human-readable sizes, item search (ui.find.*, Ctrl-F) and
+    # log.messages (timestamped file output of UI log messages).
     patches = [
       ./patches/0001-command-download-tracker-domain.patch
       ./patches/0002-command-ui-bind-key.patch
       ./patches/0003-command-trackers-alias.patch
       ./patches/0004-display-human-sizes.patch
       ./patches/0005-command-ui-find.patch
+      ./patches/0006-core-log-messages.patch
     ];
     patchFlags = [ "-p1" ];
 

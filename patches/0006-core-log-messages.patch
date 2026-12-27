@@ -1,0 +1,115 @@
+--- a/src/core/manager.h
++++ b/src/core/manager.h
+@@ -20,6 +20,10 @@
+ 
+ namespace core {
+ 
++// rTorrent-PS port: file descriptor for the log.messages output (see
++// command_logging.cc). -1 when no message log file is open.
++extern int log_messages_fd;
++
+ class HttpQueue;
+ 
+ using ThrottlePair = std::pair<torrent::Throttle*, torrent::Throttle*>;
+@@ -61,7 +65,9 @@
+   void                shutdown(bool force);
+ 
+   void                push_log(const char* msg);
+-  void                push_log_std(const std::string& msg) { m_log_important->lock_and_push_log(msg.c_str(), msg.size(), 0); m_log_complete->lock_and_push_log(msg.c_str(), msg.size(), 0); }
++  // rTorrent-PS port: routes through push_log so the log.messages file
++  // output (manager.cc) sees these messages too.
++  void                push_log_std(const std::string& msg) { push_log(msg.c_str()); }
+   void                push_log_complete(const std::string& msg) { m_log_complete->lock_and_push_log(msg.c_str(), msg.size(), 0); }
+ 
+   void                handshake_log(const sockaddr* sa, int msg, int err, const torrent::HashString* hash);
+--- a/src/core/manager.cc
++++ b/src/core/manager.cc
+@@ -4,6 +4,7 @@
+ 
+ #include <cstdio>
+ #include <cstring>
++#include <ctime>
+ #include <fstream>
+ #include <sstream>
+ #include <unistd.h>
+@@ -45,10 +46,37 @@
+ const int Manager::create_raw_data;
+ const int Manager::create_edited;
+ 
++// rTorrent-PS port: log.messages — timestamped file output of the
++// UI-level log messages passed to push_log. Opened/closed by the
++// log.messages command (command_logging.cc).
++int log_messages_fd = -1;
++
++static void
++log_messages_write(const char* msg) {
++  if (log_messages_fd < 0)
++    return;
++
++  char buf[30];
++  time_t t = std::time(0);
++  std::tm* now = std::localtime(&t);
++
++  snprintf(buf, sizeof(buf), "%04u-%02u-%02u %2d:%02d:%02d ",
++           (unsigned)(1900 + now->tm_year), (unsigned)(now->tm_mon + 1),
++           (unsigned)now->tm_mday, now->tm_hour, now->tm_min, now->tm_sec);
++
++  std::string line(buf);
++  line += msg;
++  line += '\n';
++
++  ::write(log_messages_fd, line.c_str(), line.length());
++}
++
+ void
+ Manager::push_log(const char* msg) {
+   m_log_important->lock_and_push_log(msg, strlen(msg), 0);
+   m_log_complete->lock_and_push_log(msg, strlen(msg), 0);
++
++  log_messages_write(msg);
+ }
+ 
+ Manager::Manager()
+--- a/src/command_logging.cc
++++ b/src/command_logging.cc
+@@ -129,6 +129,31 @@
+   return torrent::Object();
+ }
+ 
++// rTorrent-PS port: log.messages — write the UI-level log messages
++// (those passed to push_log) with timestamps to a file. An empty
++// argument closes the file.
++torrent::Object
++apply_log_messages(const torrent::Object::string_type& arg) {
++  if (arg.empty())
++    control->core()->push_log_std("Closing message log file.");
++
++  if (core::log_messages_fd >= 0) {
++    ::close(core::log_messages_fd);
++    core::log_messages_fd = -1;
++  }
++
++  if (!arg.empty()) {
++    core::log_messages_fd = ::open(expand_path(arg).c_str(), O_WRONLY | O_APPEND | O_CREAT, 0644);
++
++    if (core::log_messages_fd < 0)
++      throw torrent::input_error("Could not open message log file.");
++
++    control->core()->push_log_std("Opened message log file '" + expand_path(arg) + "'.");
++  }
++
++  return torrent::Object();
++}
++
+ void
+ initialize_command_logging() {
+   CMD2_ANY_LIST    ("log.open_file",          std::bind(&apply_log_open, 0, std::placeholders::_2));
+@@ -140,6 +165,8 @@
+   CMD2_ANY_LIST    ("log.append_file.flush",  std::bind(&apply_log_open, log_flag_append_file | log_flag_flush, std::placeholders::_2));
+   CMD2_ANY_LIST    ("log.append_gz_file",     std::bind(&apply_log_open, log_flag_append_file | log_flag_use_gz, std::placeholders::_2));
+ 
++  CMD2_ANY_STRING  ("log.messages",          std::bind(&apply_log_messages, std::placeholders::_2));
++
+   CMD2_ANY_STRING_V("log.close",            std::bind(&torrent::log_close_output_str, std::placeholders::_2));
+ 
+   CMD2_ANY_LIST    ("log.add_output",       std::bind(&apply_log_add_output, std::placeholders::_2));
