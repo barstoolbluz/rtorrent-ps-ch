@@ -52,8 +52,14 @@ download-list selection by a full page / to the ends.
       so it sorts/filters interchangeably with `d.tracker_domain`.
       Verified end-to-end with a by-alias view over six fixture
       torrents.
-- [ ] Small features: log timestamps, human-readable sizes, throttle-speed
-      display, `convert.human_size`, ...
+- [x] **Human-readable sizes** (patch:
+      `patches/0004-display-human-sizes.patch`). rTorrent-PS's
+      `human_size()` formatter + `convert.human_size` command, applied
+      to the download list (full and compact layouts), the detail-view
+      status bar, peer-list rates and the info-tab memory/diskspace
+      fields (via `convert.xb`, extended up to YB). Verified:
+      `0.0K / 2.0G` rows, `1.5M`/`1.0G` command output.
+- [ ] Small features: log timestamps, throttle-speed display, ...
 
 ### Migration notes from 0.9.x rcs
 
@@ -67,6 +73,11 @@ download-list selection by a full page / to the ends.
   `schedule = bind1,2,0,"ui.bind_key=download_list,%,ui.current_view.set=by-tracker"`
   (field 2 = seconds until first run, field 3 = repeat interval; `0` runs
   the command once).
+- 0.9.x's `((cmd))` immediate substitution became a *deferred function
+  reference* in 0.16.x; immediate substitution in command strings is the
+  `$cmd` prefix (e.g. `print=$convert.human_size=1536000`). Passing a
+  `((...))` object to a command that stringifies its argument (like
+  `print`) fails with "Invalid type".
 - `-n` means "don't load rtorrent.rc" (it does not mean "no daemon";
   0.16.x runs in the foreground anyway).
 
