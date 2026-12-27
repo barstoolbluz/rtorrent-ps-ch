@@ -19,7 +19,10 @@ download-list selection by a full page / to the ends.
   plus a `navigation_key()` indirection for remapping.
 - **A `ui.color.*` command set** (title, footer, focus, label, info, alarm,
   complete, seeding, stopped, queued, incomplete, leeching, odd, even)
-  with `.set` variants and `Canvas::build_colors()`.
+  with `.set` variants and `Canvas::build_colors()`. (The port extends
+  the same machinery with rTorrent-PS's full compiled-in scheme — the
+  custom/progress and state/title/footer/label/info colors all default
+  to PS's `PS_VARIABLE_COLOR` values, one-for-one; see below.)
 - String commands (`string.contains`, `string.starts_with`, ...).
 - **Throttle-speed display**: `ui.status.throttle.up.set`/`.down.set`,
   `retrieve_throttle_value` and the statusbar rendering (`[Throttle
@@ -38,8 +41,34 @@ download-list selection by a full page / to the ends.
       faithful port: upstream rTorrent-PS only stripped `http(s)://`,
       collapsing every `udp://` tracker to the literal domain "udp"; this
       port strips `udp://` too.
-- [ ] Canvas v2: responsive custom columns (`ui.column.render/hide/show`,
-      `ui.canvas_color`, collapsed views) — the big one (`ui_pyroscope.cc`)
+- [x] **Canvas v2** — custom columns, collapsed views, PS colors (patch:
+      `patches/0008-display-canvas-v2.patch`; the big one,
+      `ui_pyroscope.cc` + `ui_pyroscope.h`). The download list becomes
+      PS's column canvas: a `ui.column.render` method multi holds
+      `sort:len[:Ccolordef]:title` column definitions whose values are
+      command strings evaluated per row (the 17 PS default columns ship
+      with the port: status flags ❢, open/active ☢, tied ☍, ignore-commands
+      ⌘, scrape ↺⤴⤵, traffic ↕, peers ℞, up/last-active ∆⋮⟲, uploaded Σ⇈,
+      down/completion ∇◷, size ⛁, progress ⣿, ratio ☯, priority ✰,
+      throttle ⊘, tagged ⚑). `?`-prefixed columns are *sacrificial* and
+      dropped in narrow mode. Hiding/showing: `ui.column.hide/show` +
+      `ui.column.is_hidden/hidden.list/sacrificial.list/spec`, plus
+      `ui.canvas_color(.set)` (the color definition of the last rendered
+      cell). Views collapse with `view.collapsed.toggle` — the port
+      collapses every built-in view at startup, like PS. Keys: `*`
+      toggles collapsed/expanded, `/` toggles the sacrificial columns,
+      F3 = `ui.find.next`. Supporting commands ported with it:
+      `array.at`, `convert.time_delta`, `convert.magnitude`,
+      `d.message.alert`, `d.eta.seconds/time`, `d.tracker_scrape.*`,
+      `system.colors.max/enabled/rgb`. Per-item decoration in the
+      standard layout adds the right-aligned `{tracker alias}` label and
+      the alarm marker (PS's fixed-position info-line recoloring is
+      skipped — 0.16.32's info line differs and already shows
+      ratio/[TI]/priority/throttle). Deviations: sparklines stay in the
+      statusbar (not duplicated in the collapsed canvas); column 800 uses
+      `d.size_bytes` (0.16.32 has no `d.selected_size_bytes`); `u8_chop`
+      counts leading bytes instead of `std::mbrlen` (PS's version runs
+      its pointer off the end of the string in the C locale).
 - [x] **Footer sparklines** — `network.history.*` (patch:
       `patches/0007-display-network-sparklines.patch`). Two-line
       up/down rate graphs above the status line: `U ⌈max⌉⌊min⌋↨`
@@ -55,7 +84,14 @@ download-list selection by a full page / to the ends.
       a miss). Note: in the default emacs keymap style ^F doubles as
       RT_KEY_RIGHT (detail view) — like upstream PS it gets repurposed
       for find; arrow-right still opens the detail view.
-- [ ] Custom + progress colors (`ui.color.custom1-9`, `ui.color.progress0-120`)
+- [x] **Custom + progress colors** (`ui.color.custom1-9`,
+      `ui.color.progress0-120`) — part of patch 0008: the `ColorKind`
+      enum and `color_vars` table follow PS's numbering (system colors
+      at 70+/90+ are dynamic markers resolved by the column renderer),
+      and the progress colors ship with PS's defaults (`red` …
+      `bold bright green`); the pre-existing colors keep their vanilla
+      defaults. `ui.color.*.index` methods are registered for rc-file
+      compatibility.
 - [x] **`ui.bind_key`** — runtime key bindings (patch:
       `patches/0002-command-ui-bind-key.patch`). Verified end-to-end:
       `%` rebound to switch to the by-tracker view, rebinding an already
@@ -100,9 +136,18 @@ download-list selection by a full page / to the ends.
   the command once).
 - 0.9.x's `((cmd))` immediate substitution became a *deferred function
   reference* in 0.16.x; immediate substitution in command strings is the
-  `$cmd` prefix (e.g. `print=$convert.human_size=1536000`). Passing a
-  `((...))` object to a command that stringifies its argument (like
-  `print`) fails with "Invalid type".
+  `$cmd=` prefix (e.g. `print=$convert.human_size=1536000`; the command
+  expression after `$` must use the `name=args` form, trailing `=` for
+  argument-less commands). Passing a `((...))` object to a command that
+  stringifies its argument (like `print`) fails with "Invalid type".
+- **Canvas v2 changes the default look**: every built-in view starts
+  collapsed (PS behavior), and `*`, `/` and F3 are bound in the
+  download list. To start expanded instead, add
+  `schedule = ps_expand,0,0,"view.collapsed.toggle="` to your rc, or
+  unbind the keys with `ui.bind_key = download_list,*,...`. Column
+  definitions live in the `ui.column.render` method multi
+  (`method.set_key = ui.column.render, "1000:5C73/5: eta",((d.eta.time))`
+  adds one; `ui.column.hide/show` toggles by index).
 - `-n` means "don't load rtorrent.rc" (it does not mean "no daemon";
   0.16.x runs in the foreground anyway).
 

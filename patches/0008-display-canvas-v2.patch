@@ -1,0 +1,1475 @@
+--- a/src/display/color_map.h
++++ b/src/display/color_map.h
+@@ -12,31 +12,83 @@
+ 
+ namespace display {
+ 
++// rTorrent-PS port: the color indices follow rTorrent-PS's ps::ColorKind
++// numbering (ui_pyroscope.h) so the ported column color definitions
++// ("C95/1", "C21/1C24/1..." etc.) keep working unchanged. The 70+/90+
++// "system" colors are dynamic markers: the canvas renderer resolves
++// them to real colors before anything reaches the attr map.
+ enum ColorKind {
+-  RCOLOR_NCURSES_DEFAULT, // Color 0 is reserved by ncurses and cannot be changed
+-  RCOLOR_TITLE,
+-  RCOLOR_FOOTER,
+-  RCOLOR_FOCUS,
+-  RCOLOR_LABEL,
+-  RCOLOR_INFO,
+-  RCOLOR_ALARM,
+-  RCOLOR_COMPLETE,
+-  RCOLOR_SEEDING,
+-  RCOLOR_STOPPED,
+-  RCOLOR_QUEUED,
+-  RCOLOR_INCOMPLETE,
+-  RCOLOR_LEECHING,
+-  RCOLOR_ODD,
+-  RCOLOR_EVEN,
+-  RCOLOR_MAX,
++  RCOLOR_NCURSES_DEFAULT = 0, // Color 0 is reserved by ncurses and cannot be changed
++  RCOLOR_CUSTOM1  = 1,
++  RCOLOR_CUSTOM2  = 2,
++  RCOLOR_CUSTOM3  = 3,
++  RCOLOR_CUSTOM4  = 4,
++  RCOLOR_CUSTOM5  = 5,
++  RCOLOR_CUSTOM6  = 6,
++  RCOLOR_CUSTOM7  = 7,
++  RCOLOR_CUSTOM8  = 8,
++  RCOLOR_CUSTOM9  = 9,
++  RCOLOR_PROGRESS0   = 10,
++  RCOLOR_PROGRESS20  = 11,
++  RCOLOR_PROGRESS40  = 12,
++  RCOLOR_PROGRESS60  = 13,
++  RCOLOR_PROGRESS80  = 14,
++  RCOLOR_PROGRESS100 = 15,
++  RCOLOR_PROGRESS120 = 16,
++  RCOLOR_TITLE    = 17,
++  RCOLOR_FOOTER   = 18,
++  RCOLOR_FOCUS    = 19,
++  RCOLOR_LABEL    = 20,
++  RCOLOR_INFO     = 21,
++  RCOLOR_ALARM    = 22,
++  RCOLOR_COMPLETE = 23,
++  RCOLOR_SEEDING  = 24,
++  RCOLOR_STOPPED  = 25,
++  RCOLOR_QUEUED   = 26,
++  RCOLOR_INCOMPLETE = 27,
++  RCOLOR_LEECHING = 28,
++  RCOLOR_ODD      = 29,
++  RCOLOR_EVEN     = 30,
++  RCOLOR_MAX      = 31,
++
++  // rTorrent-PS system colors (dynamic markers, never stored in the
++  // attr map; see ui_pyroscope.cc's render_columns).
++  RCOLOR_ACTIVE_TIME = 70,
++  RCOLOR_UNSAFE_DATA = 71,
++  RCOLOR_THROTTLE_CH = 72,
++  RCOLOR_ETA_TIME    = 73,
++
++  RCOLOR_DOWN_TIME = 90,
++  RCOLOR_PRIO      = 91,
++  RCOLOR_STATE      = 92,
++  RCOLOR_RATIO      = 93,
++  RCOLOR_PROGRESS   = 94,
++  RCOLOR_ALERT      = 95,
++  RCOLOR_UP_TIME    = 96,
+ };
+ 
+ static const std::array<const char*, RCOLOR_MAX> color_vars{
+   nullptr,
++  "ui.color.custom1",
++  "ui.color.custom2",
++  "ui.color.custom3",
++  "ui.color.custom4",
++  "ui.color.custom5",
++  "ui.color.custom6",
++  "ui.color.custom7",
++  "ui.color.custom8",
++  "ui.color.custom9",
++  "ui.color.progress0", // 10
++  "ui.color.progress20",
++  "ui.color.progress40",
++  "ui.color.progress60",
++  "ui.color.progress80",
++  "ui.color.progress100",
++  "ui.color.progress120",
+   "ui.color.title",
+   "ui.color.footer",
+   "ui.color.focus",
+-  "ui.color.label",
++  "ui.color.label", // 20
+   "ui.color.info",
+   "ui.color.alarm",
+   "ui.color.complete",
+@@ -49,5 +101,24 @@
+   "ui.color.even",
+ };
+ 
++// rTorrent-PS port: default color definitions, matching rTorrent-PS's
++// PS_VARIABLE_COLOR defaults (ui_pyroscope.cc) one-for-one, so the
++// port shows the same scheme as rTorrent-PS out of the box. Empty
++// string = terminal default (custom1-9, odd, even — PS ships those
++// empty too; see docs/contrib/color_schemes/*.rc for filled-in
++// examples). main.cc's default rc sets ui.color.focus=reverse as
++// well; both agree.
++static const std::array<const char*, RCOLOR_MAX> color_defaults{
++  nullptr,
++  "", "", "", "", "", "", "", "", "",       // custom1-9
++  "red", "bold bright red", "bold bright magenta", "yellow",
++  "bold bright yellow", "green", "bold bright green", // progress0-120
++  // title, footer, focus, label, info, alarm, complete, seeding,
++  // stopped, queued, incomplete, leeching, odd, even
++  "bold bright white on blue", "bold bright cyan on blue", "reverse", "gray",
++  "white", "bold white on red", "bright green", "bold bright green",
++  "blue", "magenta", "yellow", "bold bright yellow", "", "",
++};
++
+ } // namespace display
+-#endif
++#endif
+\ No newline at end of file
+--- a/src/display/canvas.h
++++ b/src/display/canvas.h
+@@ -212,8 +212,13 @@
+ 
+   if (!m_daemon) {
+     va_start(arglist, str);
+-    wmove(m_window, y, x);
+-    vw_printw(m_window, const_cast<char*>(str), arglist);
++    // rTorrent-PS port: guard against out-of-range rows (the rTorrent-PS
++    // patch wrapped wmove/vw_printw the same way). A y past the bottom
++    // would leave the cursor unmoved and corrupt the next write.
++    if (y < height()) {
++      wmove(m_window, y, x);
++      vw_printw(m_window, const_cast<char*>(str), arglist);
++    }
+     va_end(arglist);
+   }
+ }
+--- a/src/display/window_download_list.cc
++++ b/src/display/window_download_list.cc
+@@ -84,6 +84,13 @@
+ 
+   m_canvas->print(0, 0, "%s", ("[View: " + m_view->name() + (m_view->get_filter_temp().is_empty() ? "" : " (filtered)") + "]").c_str());
+ 
++  // rTorrent-PS port: collapsed-view takeover (ui_pyroscope.cc). When
++  // the current view is collapsed, the canvas renderer draws the whole
++  // list itself and the code below must not run.
++  bool ui_pyroscope_download_list_redraw(Window* window, display::Canvas* canvas, core::View* view);
++  if (ui_pyroscope_download_list_redraw(this, m_canvas.get(), m_view))
++    return;
++
+   if (m_view->empty_visible() || m_canvas->width() < 5 || m_canvas->height() < 2)
+     return;
+ 
+@@ -144,6 +151,12 @@
+       m_canvas->print(0, pos, "%c %s", focus_char, buffer.data());
+       m_canvas->set_attr(2, pos++, -1, focus_color);
+ 
++      // rTorrent-PS port: per-item decoration (ui_pyroscope.cc):
++      // tracker-alias label, alarm marker, focus colors. "pos" is
++      // AFTER the item, as in rTorrent-PS.
++      void ui_pyroscope_download_list_redraw_item(Window* window, display::Canvas* canvas, core::View* view, int pos, Range& range);
++      ui_pyroscope_download_list_redraw_item(this, m_canvas.get(), m_view, pos, range);
++
+       range.first++;
+     }
+ 
+--- a/src/command_download.cc
++++ b/src/command_download.cc
+@@ -33,6 +33,7 @@
+ #include "globals.h"
+ #include "control.h"
+ #include "command_helpers.h"
++#include "ui_pyroscope.h"
+ 
+ torrent::string_utf8
+ retrieve_d_base_path(const torrent::FileList* file_list, const std::string& name) {
+@@ -670,22 +671,15 @@
+ const std::string& cg_d_group_name(core::Download* download);
+ void               cg_d_group_set(core::Download* download, const torrent::Object& arg);
+ 
+-// rTorrent-PS port: the domain of the download's "main" tracker.
+-//
+-// Ported from rTorrent-PS's command_pyroscope.cc (get_active_tracker +
+-// get_active_tracker_domain): pick the tracker PS considers "active" (a
+-// usable HTTP tracker, preferring one that has scrape data), then snip
+-// the tracker URL down to its domain name. Enables view sorting and
+-// filtering by tracker, e.g.:
+-//
+-//   view.add = by-tracker
+-//   view.sort_current = by-tracker,"compare=++,d.tracker_domain=,d.name="
+-static std::string
+-get_active_tracker_domain(core::Download& download) {
++// rTorrent-PS port: the index of the download's "main" tracker (PS's
++// get_active_tracker): a usable HTTP tracker, preferring one that has
++// scrape data; falls back to the first usable HTTP tracker, then to the
++// first tracker. -1 when there are no trackers.
++static int32_t
++active_tracker_index(core::Download& download) {
+   const auto tc = download.tracker_controller();
+ 
+-  std::string url;
+-  int32_t     fallback_idx = -1;
++  int32_t fallback_idx = -1;
+ 
+   for (uint32_t i = 0; i < tc.size(); i++) {
+     const auto tracker = tc.at(i);
+@@ -696,19 +690,36 @@
+ 
+       const auto state = tracker.state();
+ 
+-      if (state.scrape_complete() || state.scrape_incomplete()) {
+-        url = tracker.url();
+-        break;
+-      }
++      if (state.scrape_complete() || state.scrape_incomplete())
++        return static_cast<int32_t>(i);
+     }
+   }
+ 
+-  if (url.empty()) {
+-    if (fallback_idx >= 0)
+-      url = tc.at(static_cast<uint32_t>(fallback_idx)).url();
+-    else if (tc.size() > 0)
+-      url = tc.at(0).url();
+-  }
++  if (fallback_idx >= 0)
++    return fallback_idx;
++
++  return tc.size() > 0 ? 0 : -1;
++}
++
++// rTorrent-PS port: the domain of the download's "main" tracker.
++//
++// Ported from rTorrent-PS's command_pyroscope.cc (get_active_tracker +
++// get_active_tracker_domain): pick the tracker PS considers "active" (a
++// usable HTTP tracker, preferring one that has scrape data), then snip
++// the tracker URL down to its domain name. Enables view sorting and
++// filtering by tracker, e.g.:
++//
++//   view.add = by-tracker
++//   view.sort_current = by-tracker,"compare=++,d.tracker_domain=,d.name="
++std::string
++get_active_tracker_domain(core::Download& download) {
++  const auto tc = download.tracker_controller();
++  const int32_t idx = active_tracker_index(download);
++
++  if (idx < 0)
++    return std::string();
++
++  std::string url = tc.at(static_cast<uint32_t>(idx)).url();
+ 
+   if (url.empty())
+     return url;
+@@ -750,7 +761,7 @@
+ //   view.sort_current = by-tracker,"compare=++,d.tracker_alias=,d.name="
+ static std::map<std::string, std::string> s_tracker_aliases;
+ 
+-static std::string
++std::string
+ get_active_tracker_alias(const std::string& domain) {
+   if (domain.empty())
+     return domain;
+@@ -763,6 +774,27 @@
+   return domain;
+ }
+ 
++// rTorrent-PS port: scrape info of the download's "main" tracker (PS's
++// get_active_tracker_scrape_info): operation 1 = downloaded,
++// 2 = complete, 3 = incomplete. Feeds the (sacrificial) scrape columns
++// of the canvas v2 renderer; 0 when no tracker has scraped yet.
++static int64_t
++get_active_tracker_scrape_info(int operation, core::Download& download) {
++  const int32_t idx = active_tracker_index(download);
++
++  if (idx < 0)
++    return 0;
++
++  const auto state = download.tracker_controller().at(static_cast<uint32_t>(idx)).state();
++
++  switch (operation) {
++  case 1:  return state.scrape_downloaded();
++  case 2:  return state.scrape_complete();
++  case 3:  return state.scrape_incomplete();
++  default: return 0;
++  }
++}
++
+ torrent::Object
+ apply_trackers_alias_set_key(const torrent::Object::list_type& args) {
+   if (args.size() != 2)
+@@ -1025,6 +1057,10 @@
+   CMD2_DL         ("d.tracker_size",         std::bind(&core::Download::tracker_list_size, std::placeholders::_1));
+   CMD2_DL         ("d.tracker_domain",       [](auto* download, auto) { return get_active_tracker_domain(*download); });
+   CMD2_DL         ("d.tracker_alias",        [](auto* download, auto) { return get_active_tracker_alias(get_active_tracker_domain(*download)); });
++  // rTorrent-PS port: scrape info of the "main" tracker (canvas v2 columns).
++  CMD2_DL         ("d.tracker_scrape.downloaded", [](auto* download, auto) { return get_active_tracker_scrape_info(1, *download); });
++  CMD2_DL         ("d.tracker_scrape.complete",   [](auto* download, auto) { return get_active_tracker_scrape_info(2, *download); });
++  CMD2_DL         ("d.tracker_scrape.incomplete", [](auto* download, auto) { return get_active_tracker_scrape_info(3, *download); });
+   CMD2_ANY_LIST   ("trackers.alias.set_key", std::bind(&apply_trackers_alias_set_key, std::placeholders::_2));
+   CMD2_ANY        ("trackers.alias.items",   std::bind(&apply_trackers_alias_items));
+ 
+--- a/src/command_helpers.cc
++++ b/src/command_helpers.cc
+@@ -22,6 +22,8 @@
+ void initialize_command_string();
+ void initialize_command_system();
+ void initialize_command_ui();
++// rTorrent-PS port: canvas v2 (ui_pyroscope.cc).
++void initialize_command_ui_pyroscope();
+ 
+ void
+ initialize_commands() {
+@@ -41,4 +43,5 @@
+   initialize_command_scheduler();
+   initialize_command_string();
+   initialize_command_system();
++  initialize_command_ui_pyroscope();
+ }
+--- a/src/command_ui.cc
++++ b/src/command_ui.cc
+@@ -1076,8 +1076,9 @@
+   CMD2_ANY_LIST ("elapsed.greater",      std::bind(&apply_elapsed_greater, std::placeholders::_2));
+ 
+   // Build set/get methods for all color definitions
++  // (rTorrent-PS port: defaults come from display::color_defaults.)
+   for (int color_id = 1; color_id < display::RCOLOR_MAX; color_id++) {
+-    control->object_storage()->insert_str(display::color_vars[color_id], "", rpc::object_storage::flag_string_type);
++    control->object_storage()->insert_str(display::color_vars[color_id], display::color_defaults[color_id], rpc::object_storage::flag_string_type);
+ 
+     CMD2_ANY_STRING(std::string(display::color_vars[color_id]) + ".set", [color_id](const auto&, const auto& arg) {
+       return apply_set_color(color_id, arg);
+--- a/src/Makefile.am
++++ b/src/Makefile.am
+@@ -199,6 +199,8 @@
+ 	control.h \
+ 	globals.cc \
+ 	globals.h \
++	ui_pyroscope.cc \
++	ui_pyroscope.h \
+ 	option_parser.cc \
+ 	option_parser.h \
+ 	setup.cc \
+--- a/src/ui_pyroscope.cc
++++ b/src/ui_pyroscope.cc
+@@ -0,0 +1,1090 @@
++// rTorrent-PS port: canvas v2 (PyroScope's ui_pyroscope.cc).
++//
++// Custom, responsive download-list columns ("ui.column.render" method
++// multi), collapsed views ("view.collapsed.toggle", '*' key), the PS
++// color scheme (ui.color.custom1-9 / progress0-120, see
++// display/color_map.h) and the commands the default columns are built
++// from (array.at, convert.time_delta, convert.magnitude,
++// d.message.alert, d.eta.*, system.colors.*).
++//
++// The default column set, key bindings ('/' sacrificial toggle, '*'
++// collapsed toggle, F3 find-next) and the collapse-everything default
++// come from rTorrent-PS's initialize_command_ui_pyroscope, translated
++// to the 0.16.x command grammar ($-substitution, ((cmd)) function
++// objects, schedule).
++//
++// Differences from rTorrent-PS (deliberate):
++//
++// - The network-history sparklines are NOT drawn inside the collapsed
++//   canvas; the ported statusbar (display/window_statusbar.cc) owns
++//   them globally, so the two never double up.
++// - u8_chop counts leading bytes instead of using std::mbrlen, which
++//   misreports multi-byte sequences in the C locale (PS would run its
++//   pointer off the end of the string there).
++// - Column 800 ("data size") uses d.size_bytes; 0.16.32 has no
++//   d.selected_size_bytes.
++// - The per-item decoration hook keeps the tracker-alias label and the
++//   alarm marker, but skips PS's fixed-position recoloring of the
++//   info line: 0.16.32's info line has a different layout and already
++//   shows ratio/[TI]/priority/throttle natively.
++
++#include "config.h"
++
++#include <algorithm>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <ctime>
++#include <limits>
++#include <map>
++#include <set>
++#include <string>
++#include <vector>
++
++#include <torrent/exceptions.h>
++#include <torrent/rate.h>
++
++#include "command_helpers.h"
++#include "control.h"
++#include "core/download.h"
++#include "core/view.h"
++#include "display/canvas.h"
++#include "display/color_map.h"
++#include "display/utils.h"
++#include "display/window.h"
++#include "rpc/parse.h"
++#include "rpc/parse_commands.h"
++#include "ui/download_list.h"
++#include "ui/root.h"
++#include "ui_pyroscope.h"
++
++namespace display {
++
++// From canvas.cc (wrapper for the possibly-macro COLORS).
++int get_colors();
++
++#define CANVAS_POS_1ST_ITEM 2
++#define X_OF_Y_CANVAS_MIN_WIDTH 28
++#define NAME_RESERVED_WIDTH 6
++#define TRACKER_LABEL_WIDTH 20
++
++// Definition from display/window_download_list.cc that is not in the
++// header file.
++typedef std::pair<core::View::iterator, core::View::iterator> Range;
++
++// Visibility of canvas columns.
++static std::set<int64_t> s_column_hidden;
++
++// Collapsed state of views (default is false).
++static std::map<std::string, bool> s_is_collapsed;
++
++// Color value for custom column rendering (set by render_columns from
++// the column's "Cxx/yy" color definition, read back via ui.canvas_color).
++static std::string s_canvas_color;
++
++// Color indices for progress indication.
++static const int ratio_col[] = {
++  RCOLOR_PROGRESS0, RCOLOR_PROGRESS20, RCOLOR_PROGRESS40, RCOLOR_PROGRESS60,
++  RCOLOR_PROGRESS80, RCOLOR_PROGRESS100, RCOLOR_PROGRESS120,
++};
++
++// RCOLOR_PRIO
++static const int col_idx_prio[] = {
++  RCOLOR_PROGRESS0, RCOLOR_PROGRESS60, RCOLOR_INFO, RCOLOR_PROGRESS120
++};
++
++// RCOLOR_STATE
++static const int col_idx_state[] = {
++  RCOLOR_PROGRESS0, RCOLOR_PROGRESS0, RCOLOR_PROGRESS80, RCOLOR_PROGRESS100
++};
++
++// RCOLOR_UNSAFE_DATA
++static const int col_idx_unsafe[] = {
++  RCOLOR_PROGRESS100, RCOLOR_PROGRESS80, RCOLOR_PROGRESS40
++};
++
++// RCOLOR_THROTTLE_CH
++static const int col_idx_throttle_ch[] = {
++  RCOLOR_PROGRESS0, RCOLOR_PROGRESS20, RCOLOR_PROGRESS60, RCOLOR_PROGRESS100
++};
++
++// The attr map lives in the Canvas (static); entries only exist for
++// colors with a non-empty definition, so missing keys read as 0
++// (plain terminal default), like rTorrent-PS's zero-filled array.
++static unsigned long
++ps_attr(int color) {
++  const auto& attr_map = Canvas::attr_map();
++  auto itr = attr_map.find(color);
++  return itr != attr_map.end() ? itr->second : 0;
++}
++
++// show ratio progress by color (ratio is scaled x1000)
++static int
++ratio_color(int ratio) {
++  int rcol = sizeof(ratio_col) / sizeof(*ratio_col) - 1;
++  return ratio_col[std::min(rcol, std::max(0, ratio) * rcol / 1200)];
++}
++
++// offset into the color index table, depending on whether this is an
++// odd or even item
++static int
++row_offset(core::View* view, Range& range) {
++  return (static_cast<int>((range.first - view->begin_visible()) & 1) + 1) * RCOLOR_MAX;
++}
++
++// Chop off an UTF-8 string (see the file header for why this counts
++// leading bytes instead of using std::mbrlen). A glyph is a leading
++// byte plus its continuation bytes; stopping mid-sequence would emit
++// invalid UTF-8 that curses drops.
++static std::string
++u8_chop(const std::string& text, size_t glyphs) {
++  size_t bytes = 0, count = 0;
++
++  while (bytes < text.length() && count < glyphs) {
++    if ((static_cast<unsigned char>(text[bytes]) & 0xC0) != 0x80) {
++      // Leading byte: consume this whole glyph.
++      ++count;
++      ++bytes;
++
++      while (bytes < text.length() &&
++             (static_cast<unsigned char>(text[bytes]) & 0xC0) == 0x80)
++        ++bytes;
++    } else {
++      ++bytes;
++    }
++  }
++
++  return text.substr(0, bytes);
++}
++
++// get custom field containing a long (time_t)
++static unsigned long
++get_custom_long(core::Download* d, const char* name) {
++  try {
++    return atol(d->bencode()->get_key("rtorrent").get_key("custom").get_key_string(name).c_str());
++  } catch (torrent::bencode_error& e) {
++    return 0;
++  }
++}
++
++// get custom field containing a string
++static std::string
++get_custom_string(core::Download* d, const char* name) {
++  try {
++    return d->bencode()->get_key("rtorrent").get_key("custom").get_key_string(name);
++  } catch (torrent::bencode_error& e) {
++    return "";
++  }
++}
++
++// convert absolute timestamp to approximate human readable time diff
++// (5 chars wide)
++static std::string
++elapsed_time(unsigned long dt, unsigned long t0) {
++  if (dt == 0)
++    return std::string("⋆ ⋆⋆ ");
++
++  const char* unit[] = {"”", "’", "h", "d", "w", "m", "y"};
++  unsigned long threshold[] = {1, 60, 3600, 86400, 7 * 86400, 30 * 86400, 365 * 86400, 0};
++
++  int dim = 0;
++  dt = std::labs(static_cast<long>((t0 ? t0 : time(nullptr)) - dt));
++
++  if (dt == 0)
++    return std::string("⋅ ⋅⋅ ");
++
++  while (threshold[dim] && dt >= threshold[dim])
++    ++dim;
++
++  if (dim)
++    --dim;
++
++  float val = float(dt) / float(threshold[dim]);
++
++  char buffer[15];
++
++  if (val < 10.0 && dim) {
++    snprintf(buffer, sizeof(buffer), "%1d%s%2d%s", int(val), unit[dim],
++             int(dt % threshold[dim] / threshold[dim - 1]), unit[dim - 1]);
++  } else {
++    snprintf(buffer, sizeof(buffer), "%4d%s", int(val), unit[dim]);
++  }
++
++  return std::string(buffer);
++}
++
++// return 2-digits number, or digit + dimension indicator
++static std::string
++num2(int64_t num) {
++  if (num < 0 || 10 * 1000 * 1000 <= num)
++    return std::string("♯♯");
++
++  if (!num)
++    return std::string(" ⋅");
++
++  char buffer[10];
++
++  if (num < 100) {
++    snprintf(buffer, sizeof(buffer), "%2d", int(num));
++  } else {
++    // Roman numeral multipliers 10, 100, 1000, 10x1000, 100x1000, 1000x1000
++    const char* roman = " xcmXCM";
++    int dim = 0;
++
++    while (num > 9) {
++      ++dim;
++      num /= 10;
++    }
++
++    snprintf(buffer, sizeof(buffer), "%1d%c", int(num), roman[dim]);
++  }
++
++  return std::string(buffer);
++}
++
++// ---------------------------------------------------------------------
++// Commands
++// ---------------------------------------------------------------------
++
++torrent::Object
++ui_canvas_color_get() {
++  return s_canvas_color;
++}
++
++torrent::Object
++ui_canvas_color_set(const std::string& arg) {
++  s_canvas_color = arg;
++  return torrent::Object();
++}
++
++int64_t
++cmd_d_message_alert(core::Download* d) {
++  // PS AlertKind: 0 = NORMAL, 1 = NORMAL_CYCLING, 2 = NORMAL_GHOST,
++  // 3 = GENERIC, 4 = TIMEOUT, 5 = CONNECT, 6 = REQUEST, 7 = GONE,
++  // 8 = PERMS, 9 = DOWN, 10 = DNS. The status-flags column indexes an
++  // 11-glyph array with this value.
++  int64_t alert = 0; // ALERT_NORMAL
++  const std::string& msg = d->message();
++
++  if (!msg.empty()) {
++    alert = 3; // ALERT_GENERIC
++
++    if (msg.find("Tried all trackers") != std::string::npos)
++      alert = 1; // ALERT_NORMAL_CYCLING
++    else if (msg.find("no data") != std::string::npos)
++      alert = 2; // ALERT_NORMAL_GHOST
++    else if (msg.find("Timeout was reached") != std::string::npos
++             || msg.find("Timed out") != std::string::npos)
++      alert = 4; // ALERT_TIMEOUT
++    else if (msg.find("Connecting to") != std::string::npos)
++      alert = 5; // ALERT_CONNECT
++    else if (msg.find("Could not parse bencoded data") != std::string::npos
++             || msg.find("Failed sending data") != std::string::npos
++             || msg.find("Server returned nothing") != std::string::npos
++             || msg.find("Couldn't connect to server") != std::string::npos)
++      alert = 6; // ALERT_REQUEST
++    else if (msg.find("not registered") != std::string::npos
++             || msg.find("torrent cannot be found") != std::string::npos
++             || msg.find("nregistered") != std::string::npos)
++      alert = 7; // ALERT_GONE
++    else if (msg.find("not authorized") != std::string::npos
++             || msg.find("blocked from") != std::string::npos
++             || msg.find("denied") != std::string::npos
++             || msg.find("limit exceeded") != std::string::npos
++             || msg.find("active torrents are enough") != std::string::npos)
++      alert = 8; // ALERT_PERMS
++    else if (msg.find("tracker is down") != std::string::npos)
++      alert = 9; // ALERT_DOWN
++    else if (msg.find("n't resolve host name") != std::string::npos)
++      alert = 10; // ALERT_DNS
++  }
++
++  return alert;
++}
++
++// rTorrent-PS: seconds until the download finishes ("unknown" when the
++// rate is too low to guess). 0.16.32 has no selected_size_bytes, so
++// the remaining work is the file list's left_bytes().
++static uint64_t
++cmd_d_eta_seconds(core::Download* d) {
++  const uint32_t rate = d->info()->down_rate()->rate();
++
++  if (d->is_done())
++    return 0;
++
++  if (rate < 512)
++    return std::numeric_limits<uint64_t>::max();
++
++  return d->download()->file_list()->left_bytes() / (rate & ~511u);
++}
++
++torrent::Object
++cmd_d_eta_time(core::Download* d) {
++  std::string eta_time = "⋆ ⋆⋆ ";
++  const uint64_t remaining = cmd_d_eta_seconds(d);
++
++  if (remaining > 0 && remaining < std::numeric_limits<uint64_t>::max())
++    eta_time = elapsed_time(rpc::call_command_value("system.time") + remaining, 0);
++
++  return eta_time;
++}
++
++torrent::Object
++ui_column_spec(rpc::target_type target, const torrent::Object::list_type& args) {
++  if (args.size() != 1)
++    throw torrent::input_error("ui.column.spec takes exactly one argument!");
++
++  int64_t colidx_wanted = rpc::convert_to_value(*args.begin());
++  std::string spec;
++
++  const torrent::Object::map_type& column_defs = control->object_storage()->get_str("ui.column.render").as_map();
++  torrent::Object::map_const_iterator cols_itr, last_col = column_defs.end();
++
++  for (cols_itr = column_defs.begin(); cols_itr != last_col; ++cols_itr) {
++    char* header_pos = nullptr;
++    int64_t colidx = strtol(cols_itr->first.c_str(), &header_pos, 10);
++
++    if (header_pos[0] == ':' && colidx == colidx_wanted)
++      spec = cols_itr->first;
++  }
++
++  return spec;
++}
++
++torrent::Object
++ui_column_hide(rpc::target_type target, const torrent::Object::list_type& args) {
++  for (const auto& itr : args)
++    s_column_hidden.insert(rpc::convert_to_value(itr));
++
++  return torrent::Object();
++}
++
++torrent::Object
++ui_column_show(rpc::target_type target, const torrent::Object::list_type& args) {
++  for (const auto& itr : args)
++    s_column_hidden.erase(rpc::convert_to_value(itr));
++
++  return torrent::Object();
++}
++
++torrent::Object
++ui_column_is_hidden(rpc::target_type target, const torrent::Object::list_type& args) {
++  if (args.size() != 1)
++    throw torrent::input_error("ui.column.is_hidden takes exactly one argument!");
++
++  return (int64_t)s_column_hidden.count(rpc::convert_to_value(*args.begin()));
++}
++
++torrent::Object
++ui_column_hidden_list() {
++  torrent::Object result = torrent::Object::create_list();
++  torrent::Object::list_type& resultList = result.as_list();
++
++  for (const auto& itr : s_column_hidden)
++    resultList.push_back(itr);
++
++  return result;
++}
++
++torrent::Object
++ui_column_sacrificial_list() {
++  torrent::Object result = torrent::Object::create_list();
++  torrent::Object::list_type& resultList = result.as_list();
++
++  const torrent::Object::map_type& column_defs = control->object_storage()->get_str("ui.column.render").as_map();
++  torrent::Object::map_const_iterator cols_itr, last_col = column_defs.end();
++
++  for (cols_itr = column_defs.begin(); cols_itr != last_col; ++cols_itr) {
++    char* header_pos = nullptr;
++    int64_t colidx = strtol(cols_itr->first.c_str(), &header_pos, 10);
++
++    if (header_pos[0] == ':' && header_pos[1] == '?')
++      resultList.push_back(colidx);
++  }
++
++  return result;
++}
++
++torrent::Object
++cmd_view_collapsed_toggle(const std::string& args) {
++  std::string view_name = args;
++
++  // An empty argument resolves the current view. Before UI init,
++  // Root::download_list() throws "UI is not available." itself, so an
++  // rc-time call fails cleanly instead of dereferencing anything.
++  if (view_name.empty())
++    view_name = control->ui()->download_list()->current_view()->name();
++
++  auto& collapsed = s_is_collapsed[view_name];
++  collapsed = !collapsed;
++
++  return collapsed;
++}
++
++// rTorrent-PS: index into an array by a (possibly deferred) value.
++torrent::Object
++cmd_array_at(rpc::target_type target, const torrent::Object::list_type& args) {
++  if (args.size() != 2)
++    throw torrent::input_error("array.at takes at exactly two arguments!");
++
++  auto itr = args.begin();
++  torrent::Object::list_type array = (itr++)->as_list();
++
++  // The index may arrive as a deferred function reference like
++  // ((d.message.alert)); evaluate it like the other commands do.
++  torrent::Object index = *itr;
++
++  if (index.is_dict_key())
++    index = rpc::commands.call_command(index.as_dict_key().c_str(), index.as_dict_obj(), target);
++
++  const torrent::Object::value_type idx = rpc::convert_to_value(index);
++
++  if (array.empty())
++    throw torrent::input_error("array.at: array is empty!");
++
++  if (idx < 0 || static_cast<size_t>(array.size()) <= static_cast<size_t>(idx))
++    throw torrent::input_error("array.at: index out of bounds!");
++
++  return array.at(static_cast<size_t>(idx));
++}
++
++torrent::Object
++apply_time_delta(const torrent::Object::list_type& args) {
++  if (args.size() != 1 && args.size() != 2)
++    throw torrent::input_error("convert.time_delta takes 1 or 2 arguments!");
++
++  // rpc::convert_to_value: command-string arguments arrive as strings.
++  return elapsed_time(rpc::convert_to_value(args.front()),
++                      args.size() == 2 ? rpc::convert_to_value(args.back()) : 0);
++}
++
++torrent::Object
++apply_magnitude(const torrent::Object::list_type& args) {
++  if (args.size() != 1)
++    throw torrent::input_error("convert.magnitude takes 1 value argument!");
++
++  return num2(rpc::convert_to_value(args.front()));
++}
++
++// ---------------------------------------------------------------------
++// Rendering
++// ---------------------------------------------------------------------
++
++static void
++decorate_download_title(Window* window, Canvas* canvas, core::View* view,
++                       int pos, Range& range, int x_title, size_t hilite, size_t hilen) {
++  int offset = row_offset(view, range);
++  core::Download* item = range.first->get();
++  bool active = item->is_open() && item->is_active();
++
++  if (static_cast<int>(canvas->width()) <= x_title)
++    return;
++
++  // download title color
++  int title_col;
++  unsigned long focus_attr = range.first == view->focus() ? ps_attr(RCOLOR_FOCUS) : 0;
++
++  if (item->is_done())
++    title_col = (active ? item->info()->up_rate()->rate() ?
++                 RCOLOR_SEEDING : RCOLOR_COMPLETE : RCOLOR_STOPPED) + offset;
++  else
++    title_col = (active ? item->info()->down_rate()->rate() ?
++                 RCOLOR_LEECHING : RCOLOR_INCOMPLETE : RCOLOR_QUEUED) + offset;
++
++  canvas->set_attr(x_title, pos, -1, ps_attr(title_col) | focus_attr, title_col);
++
++  if (hilen && hilite != std::string::npos && x_title + static_cast<int>(hilite) < static_cast<int>(canvas->width())) {
++    canvas->set_attr(x_title + hilite, pos, std::min(hilen, canvas->width() - x_title - hilite),
++                     (ps_attr(title_col) | focus_attr | A_REVERSE) ^ A_BOLD, title_col);
++  }
++
++  // show label for active tracker (a/k/a in focus tracker)
++  if (static_cast<int>(canvas->width()) <= x_title + NAME_RESERVED_WIDTH + 3)
++    return;
++
++  std::string url = get_active_tracker_alias(get_active_tracker_domain(*item));
++
++  if (url.empty())
++    return;
++
++  // shorten label if too long
++  int max_len = std::min(TRACKER_LABEL_WIDTH,
++                         static_cast<int>(canvas->width()) - x_title - NAME_RESERVED_WIDTH - 3);
++
++  if (max_len > 0) {
++    int len = static_cast<int>(url.length());
++
++    if (len > max_len) {
++      url = "…" + url.substr(len - max_len);
++      len = max_len + 1;
++    }
++
++    // print it right-justified and in braces
++    int td_col = RCOLOR_INFO;
++    int xpos = static_cast<int>(canvas->width()) - len - 2;
++
++    canvas->print(xpos, pos, "{%s}", url.c_str());
++    canvas->set_attr(xpos + 1, pos, len, ps_attr(td_col + offset) | focus_attr, td_col + offset);
++    canvas->set_attr(xpos, pos, 1, (ps_attr(td_col + offset) | focus_attr) ^ A_BOLD, td_col + offset);
++    canvas->set_attr(canvas->width() - 1, pos, 1,
++                    (ps_attr(td_col + offset) | focus_attr) ^ A_BOLD, td_col + offset);
++  }
++}
++
++// Render columns from `column_defs`, return total length
++static int
++render_columns(bool headers, bool narrow, rpc::target_type target, core::Download* item,
++               Canvas* canvas, int column, int pos, int offset,
++               const torrent::Object::map_type& column_defs) {
++  torrent::Object::map_const_iterator cols_itr, last_col = column_defs.end();
++  int total = 0;
++
++  for (cols_itr = column_defs.begin(); cols_itr != last_col; ++cols_itr) {
++    // Handle index / sort key (format is "sort:len[:Ccolordef]:title")
++    char* header_pos = nullptr;
++    int colidx = static_cast<int>(strtol(cols_itr->first.c_str(), &header_pos, 10));
++
++    if (*header_pos++ != ':')
++      continue; // 2nd field is missing
++
++    if (s_column_hidden.count(colidx))
++      continue; // column is hidden
++
++    // Check for 'sacrificial' marker
++    if (*header_pos == '?') {
++      if (narrow)
++        continue; // skip this column
++      ++header_pos;
++    }
++
++    // Parse header length
++    char* header_text = nullptr;
++    int header_len = static_cast<int>(strtol(header_pos, &header_text, 10));
++
++    // Check available space
++    if (static_cast<int>(canvas->width()) - NAME_RESERVED_WIDTH < column + header_len) {
++      if (!narrow && headers)
++        return -1; // trigger narrow mode
++      break; // all the space we have used up, get us out of here
++    }
++
++    // Do we have a colordef?
++    std::string color_def;
++
++    if (*header_text == 'C') {
++      int x = 0;
++
++      while (header_text[x] && header_text[x] != ':')
++        x++;
++
++      color_def.assign(header_text, x);
++      header_text += x;
++    }
++
++    if (*header_text++ != ':')
++      continue; // Header text is missing
++
++    // Render title text, or the result of the column command
++    s_canvas_color = color_def;
++
++    if (headers) {
++      std::string header_str = u8_chop(header_text, header_len);
++      canvas->print(column, pos, "%s", header_str.c_str());
++    } else {
++      std::string text;
++
++      try {
++        text = rpc::call_object(cols_itr->second, target).as_string();
++      } catch (torrent::input_error& e) {
++        // Rows will rotate through the error string (assuming it is
++        // thrown for each row)
++        char buf[10];
++        int what_pos = *e.what() ? (pos - CANVAS_POS_1ST_ITEM) * header_len % static_cast<int>(strlen(e.what())) : 0;
++
++        snprintf(buf, sizeof(buf), "C22/%d", header_len);
++        s_canvas_color = buf;
++        text = std::string(e.what()).substr(what_pos, header_len);
++      }
++
++      canvas->print(column, pos, "%s", u8_chop(text, header_len).c_str());
++
++      // apply colorization
++      if (s_canvas_color.empty()) {
++        canvas->set_attr(column, pos, header_len, ps_attr(RCOLOR_INFO + offset), RCOLOR_INFO + offset);
++      } else {
++        int attr_col = column;
++
++        for (const char* ptr = s_canvas_color.c_str(); *ptr && *ptr++ == 'C'; ) {
++          char* next = nullptr;
++          int attr_idx = static_cast<int>(strtol(ptr, &next, 10));
++          if (next == ptr)
++            break;
++          ptr = next;
++
++          if (*ptr != '/')
++            continue;
++
++          // System colors – these are mapped to a 'normal' color index
++          if (item) {
++            const char* c_down = "C28/4C27/1";           // leeching + incomplete
++            const char* c_seed = "C24/4C23/1";           // seeding + complete
++            const char* c_done = "C21/1C24/1C21/2C24/1"; // info + seeding (is_done)
++            const char* c_part = "C21/1C27/1C21/2C27/1"; // info + incomplete
++            const char* c_queu = "C21/1C26/1C21/2C26/1"; // info + queued
++            const char* c_eta  = "C21/1C28/1C21/2C28/1"; // info + leeching
++            const char* c_xfer = "C21/1C13/1C21/2C13/1"; // info + progress60
++
++            switch (attr_idx) {
++            case RCOLOR_DOWN_TIME: // C90/5
++              ptr = item->is_done() ? c_done :
++                    item->info()->down_rate()->rate() ? c_down : c_part;
++              continue; // with new color definition
++
++            case RCOLOR_UP_TIME: // C96/5
++              ptr = item->info()->up_rate()->rate() ? c_seed :
++                    item->is_done() ? c_done : c_part;
++              continue; // with new color definition
++
++            case RCOLOR_ACTIVE_TIME: // C70/5
++              ptr = item->info()->up_rate()->rate() ? c_seed : c_queu;
++              continue; // with new color definition
++
++            case RCOLOR_ETA_TIME: // C73/5
++              ptr = item->is_done() ? c_xfer : c_eta;
++              continue; // with new color definition
++
++            case RCOLOR_PRIO:
++              attr_idx = col_idx_prio[std::min(3U, static_cast<uint32_t>(item->priority()))];
++              break;
++
++            case RCOLOR_STATE:
++              attr_idx = col_idx_state[(item->is_open() << 1) | item->is_active()];
++              break;
++
++            case RCOLOR_RATIO:
++              attr_idx = ratio_color(static_cast<int>(rpc::call_command_value("d.ratio", target)));
++              break;
++
++            case RCOLOR_PROGRESS:
++              // Guarded against the empty-file case (SIGFPE otherwise).
++              attr_idx = item->file_list()->size_chunks() != 0 ?
++                  ratio_color(static_cast<int>(item->file_list()->completed_chunks() * 1000 /
++                                              item->file_list()->size_chunks())) : 0;
++              break;
++
++            case RCOLOR_UNSAFE_DATA:
++              attr_idx = col_idx_unsafe[std::min(2U, static_cast<uint32_t>(get_custom_long(item, "unsafe_data")))];
++              break;
++
++            case RCOLOR_THROTTLE_CH: {
++              std::string throttlename;
++
++              if (!item->bencode()->get_key("rtorrent").get_key_string("throttle_name").empty())
++                throttlename = rpc::call_command_string("d.throttle_name", rpc::make_target(item));
++
++              attr_idx = col_idx_throttle_ch[(!throttlename.empty() ?
++                             (throttlename == "NULL" ? 3 : (throttlename == "slowup" ? 2 : 1)) : 0)];
++              break;
++            }
++
++            case RCOLOR_ALERT: // RCOLOR_ALARM is the actual color, this is the dynamic one
++              {
++                bool has_alert = !item->message().empty()
++                              && item->message().find("Tried all trackers") == std::string::npos;
++                bool no_data = item->message().find("no data") != std::string::npos;
++
++                attr_idx = no_data ? RCOLOR_PROGRESS0 : has_alert ? RCOLOR_ALARM : RCOLOR_INFO;
++              }
++              break;
++            }
++          }
++
++          // Get color area length, if both pos/len are ok, do it
++          int attr_len = static_cast<int>(strtol(ptr + 1, &next, 10));
++          if (next == ptr)
++            break;
++          ptr = next;
++
++          if (attr_idx && attr_len) {
++            if (attr_idx >= RCOLOR_MAX)
++              attr_idx = RCOLOR_ALARM;
++
++            canvas->set_attr(attr_col, pos, attr_len, ps_attr(attr_idx + offset), attr_idx + offset);
++            attr_col += attr_len;
++          }
++        }
++      }
++    }
++
++    // Advance canvas column position, and add to length
++    column += header_len + 1;
++    total += header_len + 1;
++  }
++
++  return total;
++}
++
++// Patch hook for the download list canvas redraw; if this returns
++// true, the calling function is left immediately (i.e. true indicates
++// we took over ALL redrawing).
++bool
++ui_pyroscope_download_list_redraw(Window* window, Canvas* canvas, core::View* view) {
++  // show "X of Y"
++  if (canvas->width() >= X_OF_Y_CANVAS_MIN_WIDTH) {
++    size_t item_idx = view->focus() - view->begin_visible();
++
++    if (item_idx == view->size())
++      canvas->print(canvas->width() - 16, 0, "[ none of %-5d]", view->size());
++    else
++      canvas->print(canvas->width() - 16, 0, "[%5d of %-5d]", item_idx + 1, view->size());
++  }
++
++  canvas->set_attr(0, 0, -1, ps_attr(RCOLOR_TITLE), RCOLOR_TITLE);
++
++  if (s_is_collapsed.find(view->name()) == s_is_collapsed.end() || !s_is_collapsed[view->name()])
++    return false; // continue in calling function
++
++  if (view->empty_visible() || canvas->width() < 5 || canvas->height() < 2)
++    return true;
++
++  // Prepare rendering
++  const torrent::Object::map_type& column_defs = control->object_storage()->get_str("ui.column.render").as_map();
++
++  int pos = 1, x_base = 2, column = x_base;
++  bool narrow = false;
++
++  std::string find_term = rpc::call_command_string("ui.find.term");
++  std::transform(find_term.begin(), find_term.end(), find_term.begin(), ::tolower);
++
++  // Render header line
++  canvas->print(0, pos, "⇳ ");
++
++  int custom_width = render_columns(true, narrow, rpc::make_target(), nullptr, canvas, column, pos, 0, column_defs);
++
++  if (custom_width < 0) { // enter narrow mode
++    canvas->print(x_base, pos, "%s", std::string(canvas->width() - x_base, ' ').c_str()); // clean slate
++    narrow = true;
++    custom_width = render_columns(true, narrow, rpc::make_target(), nullptr, canvas, column, pos, 0, column_defs);
++  }
++
++  column += custom_width;
++  canvas->print(column, pos, "Name   ");
++  column += NAME_RESERVED_WIDTH;
++
++  if (static_cast<int>(canvas->width()) - 8 > column)
++    canvas->print(canvas->width() - 8, pos, " Tracker");
++
++  canvas->set_attr(0, pos, -1, ps_attr(RCOLOR_LABEL), RCOLOR_LABEL); // header line unicolor
++
++  // [rTorrent-PS port: the network-history sparklines are not drawn
++  //  here; the ported statusbar (window_statusbar.cc) owns them.]
++
++  // define iterator range (header row + focus info/status at the
++  // bottom; items get whatever is left, clamped for tiny canvases)
++  int item_lines = std::max(0, static_cast<int>(canvas->height()) - 4);
++
++  Range range = advance_bidirectional(view->begin_visible(),
++                                      view->focus() != view->end_visible() ? view->focus() : view->begin_visible(),
++                                      view->end_visible(),
++                                      item_lines);
++
++  pos = CANVAS_POS_1ST_ITEM;
++
++  while (range.first != range.second) {
++    core::Download* d = range.first->get();
++    int offset = row_offset(view, range);
++    int col_active = RCOLOR_INFO;
++
++    // Render focus marker
++    canvas->print(0, pos, range.first == view->focus() ? "> " : "  ");
++
++    // Render custom columns
++    canvas->set_attr(1, pos, -1, ps_attr(col_active + offset), col_active + offset); // base color, whole line
++    column = x_base;
++    render_columns(false, narrow, rpc::make_target(d), d, canvas, column, pos, offset, column_defs);
++    column += custom_width;
++
++    // Render name + tracker
++    if (static_cast<int>(canvas->width()) > column) {
++      std::string displayname = get_custom_string(d, "displayname");
++      std::string name = displayname.empty() ? d->info()->name().str() : displayname;
++
++      canvas->print(column, pos, "%s",
++                    u8_chop(name, canvas->width() - column - 1).c_str());
++
++      size_t hilite = std::string::npos;
++
++      if (!find_term.empty()) {
++        std::string lower_name = name;
++        std::transform(lower_name.begin(), lower_name.end(), lower_name.begin(), ::tolower);
++        hilite = lower_name.find(find_term);
++      }
++
++      decorate_download_title(window, canvas, view, pos, range, column, hilite, find_term.length());
++    }
++
++    // Colorize focus marker
++    if (range.first == view->focus())
++      canvas->set_attr(0, pos, 1, ps_attr(RCOLOR_FOCUS), RCOLOR_FOCUS);
++
++    // Advance to next item
++    ++pos;
++    ++range.first;
++  }
++
++  // Focus info + status lines at the bottom. The buffer leaves room
++  // for the x=3 print offset, so the text can never run past the right
++  // edge (curses would wrap it onto the next line and corrupt the
++  // display on narrow terminals).
++  if (view->focus() != view->end_visible()) {
++    std::vector<char> buffer(canvas->width() + 1);
++    char* last = buffer.data() + canvas->width() - 2;
++    int bottom = static_cast<int>(canvas->height()) - 2;
++
++    print_download_info_full(buffer.data(), last, view->focus()->get());
++    canvas->print(3, bottom, "%s", buffer.data());
++    canvas->set_attr(0, bottom, -1, ps_attr(RCOLOR_LABEL), RCOLOR_LABEL);
++
++    print_download_status(buffer.data(), last, view->focus()->get());
++    canvas->print(3, bottom + 1, "%s", buffer.data());
++    canvas->set_attr(0, bottom + 1, -1, ps_attr(RCOLOR_LABEL), RCOLOR_LABEL);
++  }
++
++  return true;
++}
++
++// Patch hook for a single download list item redraw in the standard
++// (non-collapsed) layout; "pos" is placed AFTER the item.
++void
++ui_pyroscope_download_list_redraw_item(Window* window, Canvas* canvas, core::View* view, int pos, Range& range) {
++  int offset = row_offset(view, range);
++  core::Download* item = range.first->get();
++
++  pos -= 3;
++
++  // is this the item in focus?
++  if (range.first == view->focus()) {
++    for (int i = 0; i < 3; i++)
++      canvas->set_attr(0, pos + i, 1, ps_attr(RCOLOR_FOCUS), RCOLOR_FOCUS);
++  }
++
++  decorate_download_title(window, canvas, view, pos, range, 2, std::string::npos, 0);
++
++  // mark non-trivial messages
++  const std::string& msg = item->message();
++
++  if (!msg.empty() && msg.find("Tried all trackers") == std::string::npos) {
++    canvas->set_attr(1, pos, 1, ps_attr(RCOLOR_ALARM + offset), RCOLOR_ALARM + offset);
++    canvas->set_attr(1, pos + 1, 1, ps_attr(RCOLOR_ALARM + offset), RCOLOR_ALARM + offset);
++    canvas->set_attr(1, pos + 2, -1, ps_attr(RCOLOR_ALARM + offset), RCOLOR_ALARM + offset);
++  }
++}
++
++} // namespace display
++
++// ---------------------------------------------------------------------
++// Command registration + default configuration
++// ---------------------------------------------------------------------
++
++void
++initialize_command_ui_pyroscope() {
++  using namespace display;
++
++  CMD2_ANY        ("ui.canvas_color",       [](auto, auto) { return ui_canvas_color_get(); });
++  CMD2_ANY_STRING  ("ui.canvas_color.set", [](auto, const std::string& arg) { return ui_canvas_color_set(arg); });
++
++  CMD2_ANY_LIST   ("ui.column.spec",        &ui_column_spec);
++  CMD2_ANY_LIST   ("ui.column.hide",        &ui_column_hide);
++  CMD2_ANY_LIST   ("ui.column.show",        &ui_column_show);
++  CMD2_ANY_LIST   ("ui.column.is_hidden",   &ui_column_is_hidden);
++  CMD2_ANY        ("ui.column.hidden.list",       std::bind(&ui_column_hidden_list));
++  CMD2_ANY        ("ui.column.sacrificial.list",  std::bind(&ui_column_sacrificial_list));
++  CMD2_VAR_VALUE  ("ui.column.sacrificed", 0);
++
++  CMD2_ANY_STRING ("view.collapsed.toggle", [](auto, const std::string& arg) { return cmd_view_collapsed_toggle(arg); });
++
++  CMD2_DL         ("d.message.alert", [](auto* download, auto) { return cmd_d_message_alert(download); });
++  CMD2_DL         ("d.eta.seconds",   [](auto* download, auto) { return cmd_d_eta_seconds(download); });
++  CMD2_DL         ("d.eta.time",      [](auto* download, auto) { return cmd_d_eta_time(download); });
++
++  CMD2_ANY_LIST   ("array.at",          &cmd_array_at);
++  CMD2_ANY_LIST   ("convert.time_delta", [](auto, const auto& args) { return apply_time_delta(args); });
++  CMD2_ANY_LIST   ("convert.magnitude",  [](auto, const auto& args) { return apply_magnitude(args); });
++
++  CMD2_ANY        ("system.colors.max", [] (auto, auto) { return get_colors(); });
++
++#if !defined(HAVE_NO_NCURSES)
++  CMD2_ANY        ("system.colors.enabled", [](auto, auto) { return static_cast<int64_t>(has_colors()); });
++  CMD2_ANY        ("system.colors.rgb",     [](auto, auto) { return static_cast<int64_t>(can_change_color()); });
++#endif
++
++  // Set some defaults by executing an in-memory script
++  std::string init_commands;
++
++  // Color index methods, for rc files that reference e.g.
++  // (ui.color.progress100.index) like rTorrent-PS scripts do.
++  for (int color_id = 1; color_id < RCOLOR_MAX; color_id++) {
++    char cmdbuf[128];
++
++    snprintf(cmdbuf, sizeof(cmdbuf),
++             "method.insert = %s.index, private|value|const, %d\n",
++             color_vars[color_id], color_id);
++
++    init_commands.append(cmdbuf);
++  }
++
++  init_commands.append(
++    // Multi-method to store column definitions
++    "method.insert = ui.column.render, multi|rlookup|static\n"
++
++    // Toggle sacrificial columns manually (bound to '/' key). Both
++    // branches test the flag BEFORE the flip (rTorrent-PS substituted
++    // it at parse time, i.e. the old value), so this is a true toggle:
++    // visible -> hidden, hidden -> visible. (branch: cond, true, false)
++    "method.insert = ui.column.sacrificed.toggle, simple, \""
++        "branch = $ui.column.sacrificed=, "
++        "ui.column.show=$ui.column.sacrificial.list=, "
++        "ui.column.hide=$ui.column.sacrificial.list= ; "
++        "branch = $ui.column.sacrificed=, ((ui.column.sacrificed.set, 0)), ((ui.column.sacrificed.set, 1)) ; "
++        "ui.current_view.set=$ui.current_view=\"\n"
++
++    // Bind '*' to toggle between collapsed and expanded display
++    "schedule = ps_collapsed_toggle,0,0,\"ui.bind_key=download_list,*,\\\"view.collapsed.toggle= ; ui.current_view.set=$ui.current_view=\\\"\"\n"
++
++    // Bind F3 to find the next item for 'ui.find.term'
++    "schedule = ps_find_next_f3,0,0,\"ui.bind_key=download_list,0413,ui.find.next=\"\n"
++
++    // Bind '/' to toggle the sacrificial columns
++    "schedule = ps_sacrificed_toggle,0,0,\"ui.bind_key=download_list,/,ui.column.sacrificed.toggle=\"\n"
++
++    // Collapse built-in views
++    "view.collapsed.toggle=main\n"
++    "view.collapsed.toggle=name\n"
++    "view.collapsed.toggle=started\n"
++    "view.collapsed.toggle=stopped\n"
++    "view.collapsed.toggle=complete\n"
++    "view.collapsed.toggle=incomplete\n"
++    "view.collapsed.toggle=hashing\n"
++    "view.collapsed.toggle=seeding\n"
++    "view.collapsed.toggle=leeching\n"
++    "view.collapsed.toggle=active\n"
++
++    //  1:    RCOLOR_CUSTOM1
++    //  …
++    //  9:    RCOLOR_CUSTOM9
++    // 10:    RCOLOR_PROGRESS0
++    // 11:    RCOLOR_PROGRESS20
++    // 12:    RCOLOR_PROGRESS40
++    // 13:    RCOLOR_PROGRESS60
++    // 14:    RCOLOR_PROGRESS80
++    // 15:    RCOLOR_PROGRESS100
++    // 16:    RCOLOR_PROGRESS120
++    // 17:    RCOLOR_TITLE
++    // 18:    RCOLOR_FOOTER
++    // 19:    RCOLOR_FOCUS
++    // 20:    RCOLOR_LABEL
++    // 21:    RCOLOR_INFO
++    // 22:    RCOLOR_ALARM
++    // 23:    RCOLOR_COMPLETE
++    // 24:    RCOLOR_SEEDING
++    // 25:    RCOLOR_STOPPED
++    // 26:    RCOLOR_QUEUED
++    // 27:    RCOLOR_INCOMPLETE
++    // 28:    RCOLOR_LEECHING
++    // 29:    RCOLOR_ODD
++    // 30:    RCOLOR_EVEN
++
++    // 70:    RCOLOR_ACTIVE_TIME
++    // 71:    RCOLOR_UNSAFE_DATA
++    // 72:    RCOLOR_THROTTLE_CH
++    // 73:    RCOLOR_ETA_TIME
++
++    // 90:    RCOLOR_DOWN_TIME
++    // 91:    RCOLOR_PRIO
++    // 92:    RCOLOR_STATE
++    // 93:    RCOLOR_RATIO
++    // 94:    RCOLOR_PROGRESS
++    // 95:    RCOLOR_ALERT
++    // 96:    RCOLOR_UP_TIME
++
++    // Status flags (❢ ☢ ☍ ⌘)
++    "method.set_key = ui.column.render, \"100:1C95/1:❢\","
++    "    ((array.at, {\" \", \"♺\", \"ʘ\", \"⚠\", \"◔\", \"⇕\", \"↯\", \"¿\","
++    "                 \"⨂\", \"⋫\", \"☡\"}, ((d.message.alert)) ))\n"
++
++    "method.set_key = ui.column.render, \"110:?1C92/1:☢\","
++    "    ((string.map, ((cat, ((d.is_open)), ((d.is_active)))), {00, \"▪\"}, {01, \"▪\"}, {10, \"╍\"}, {11, \"▹\"}))\n"
++
++    "method.set_key = ui.column.render, \"120:?1:☍\","
++    "    ((array.at, {\"⚯\", \" \"}, ((not, ((d.tied_to_file)) )) ))\n"
++
++    "method.set_key = ui.column.render, \"130:?1:⌘\","
++    "    ((array.at, {\"⚒\", \"◌\"}, ((d.ignore_commands)) ))\n"
++
++    // Scrape info (↺ ⤴ ⤵)
++    "method.set_key = ui.column.render, \"200:?2C23/2: ↺\","
++    "    ((convert.magnitude, ((d.tracker_scrape.downloaded)) ))\n"
++
++    "method.set_key = ui.column.render, \"210:?2C15/2: ⤴\","
++    "    ((convert.magnitude, ((d.tracker_scrape.complete)) ))\n"
++
++    "method.set_key = ui.column.render, \"220:?2C14/2: ⤵\","
++    "    ((convert.magnitude, ((d.tracker_scrape.incomplete)) ))\n"
++
++    // Traffic indicator (↕)
++    "method.set_key = ui.column.render, \"300:?1:↕\","
++    "    ((string.map, ((cat, ((not, ((d.up.rate)) )), ((not, ((d.down.rate)) )) )),"
++    "                  {00, \"⇅\"}, {01, \"↟\"}, {10, \"↡\"}, {11, \" \"} ))\n"
++
++    // Number of connected peers (℞)
++    "method.set_key = ui.column.render, \"400:?2C28/2: ℞\","
++    "    ((convert.magnitude, ((d.peers_connected)) ))\n"
++
++    // Up|Last Active Time (∆⋮ ⟲)
++    "method.set_key = ui.column.render, \"500:5C70/5: ∆⋮ ⟲\","
++    "    ((if, ((d.up.rate)),"
++    "        ((cat, \" \", ((convert.human_size, ((d.up.rate)), ((value, 10)) )) )),"
++    "        ((if, ((d.peers_connected)), ((cat, \"   0”\")),"
++    "                                     ((convert.time_delta, ((value, ((d.custom, last_active)) )) )) ))"
++    "    ))\n"
++
++    // Upload total (Σ⇈)
++    "method.set_key = ui.column.render, \"600:?6C23/5C21/1:  Σ⇈  \","
++    "    ((if, ((d.up.total)),"
++    "        ((convert.human_size, ((d.up.total)), (value, 0))),"
++    "        ((cat, \"   ⋅  \"))"
++    "    ))\n"
++
++    // Down|Completion or Loaded Time (∇⋮ ◷)
++    "method.set_key = ui.column.render, \"700:5C90/5: ∇⋮ ◷\","
++    "    ((if, ((d.down.rate)),"
++    "        ((cat, \" \", ((convert.human_size, ((d.down.rate)), ((value, 10)) )) )),"
++    "        ((convert.time_delta, ((value, ((d.custom.if_z, tm_completed, ((d.custom, tm_loaded)) )) )) ))"
++    "    ))\n"
++
++    // Data size (⛁) – d.selected_size_bytes does not exist in 0.16.32,
++    // use the full file list size instead.
++    "method.set_key = ui.column.render, \"800:4C15/3C21/1:  ⛁ \","
++    "    ((convert.human_size, ((d.size_bytes)) ))\n"
++
++    // Progress (⣿)
++    "method.set_key = ui.column.render, \"900:1C94/1:⣿\","
++    "    ((string.substr, \" ⠁⠉⠋⠛⠟⠿⡿⣿❚\", ((math.div, ((math.mul, ((d.completed_chunks)), 10)), ((math.add, ((d.completed_chunks)), ((d.wanted_chunks)))) )), 1, \"✔\"))\n"
++
++    // Ratio (☯)
++    "method.set_key = ui.column.render, \"920:1C93/1:☯\","
++    "    ((string.substr, \"☹➀➁➂➃➄➅➆➇➈➉\", ((math.div, ((d.ratio)), 1000)), 1, \"⊛\"))\n"
++
++    // Explicitly managed status (✰ = prio; ⊘ = throttle name; ⚑ = tagged)
++    "method.set_key = ui.column.render, \"940:1C91/1:✰\","
++    "    ((array.at, {\"✖\", \"⇣\", \" \", \"⇡\"}, ((d.priority)) ))\n"
++
++    "method.set_key = ui.column.render, \"950:1:⊘\","
++    "    {(branch, ((equal,((d.throttle_name)),((cat,NULL)))), ((cat, \"∞\")), ((d.throttle_name)) )}\n"
++
++    "method.set_key = ui.column.render, \"980:1C16/1:⚑\","
++    "    ((array.at, {\" \", \"⚑\"}, ((d.views.has, tagged)) ))\n"
++  );
++
++  rpc::parse_command_multiple(rpc::make_target(), init_commands.c_str());
++}
+\ No newline at end of file
+--- a/src/ui_pyroscope.h
++++ b/src/ui_pyroscope.h
+@@ -0,0 +1,24 @@
++#ifndef RTORRENT_UI_PYROSCOPE_H
++#define RTORRENT_UI_PYROSCOPE_H
++
++#include <string>
++
++namespace core {
++  class Download;
++}
++
++// rTorrent-PS port: canvas v2 (see ui_pyroscope.cc).
++//
++// Tracker helpers defined in command_download.cc (ported from
++// rTorrent-PS's command_pyroscope.cc), declared here so the canvas
++// renderer can use them. rTorrent-PS exported its helpers through
++// ui_pyroscope.h the same way.
++
++// The domain of the download's "main" tracker (see command_download.cc).
++std::string get_active_tracker_domain(core::Download& download);
++
++// The friendly alias for a tracker domain, falling back to the domain
++// itself (see command_download.cc).
++std::string get_active_tracker_alias(const std::string& domain);
++
++#endif
+\ No newline at end of file
