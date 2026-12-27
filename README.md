@@ -25,13 +25,32 @@ download-list selection by a full page / to the ends.
 
 ### Still to port from rTorrent-PS-CH
 
+- [x] **`d.tracker_domain`** — domain of the download's "main" tracker
+      (patch: `patches/0001-command-download-tracker-domain.patch`).
+      Verified end-to-end: a `by-tracker` view with
+      `view.sort_current = by-tracker,"compare=++,d.tracker_domain=,d.name="`
+      sorts the list by tracker domain (upstream's `compare` command,
+      merged into 0.16.x, handles the string fields). One fix beyond the
+      faithful port: upstream rTorrent-PS only stripped `http(s)://`,
+      collapsing every `udp://` tracker to the literal domain "udp"; this
+      port strips `udp://` too.
 - [ ] Canvas v2: responsive custom columns (`ui.column.render/hide/show`,
       `ui.canvas_color`, collapsed views) — the big one (`ui_pyroscope.cc`)
 - [ ] Footer sparklines (`network.history.*`, braille rate graphs)
 - [ ] Item search (`ui.find.*`, Ctrl-F)
 - [ ] Custom + progress colors (`ui.color.custom1-9`, `ui.color.progress0-120`)
+- [ ] `ui.bind_key` (runtime key bindings — e.g. a key for the by-tracker
+      view) and `trackers.alias` (friendly tracker names)
 - [ ] Small features: log timestamps, human-readable sizes, throttle-speed
-      display, tracker aliases, `convert.human_size`, ...
+      display, `convert.human_size`, ...
+
+### Migration notes from 0.9.x rcs
+
+- `schedule2` is deprecated in 0.16.x (redirect to `schedule`, only
+  registered with `-D`); rename `schedule2 = x,a,b,cmd` to
+  `schedule = x,a,b,cmd` (same semantics).
+- `-n` means "don't load rtorrent.rc" (it does not mean "no daemon";
+  0.16.x runs in the foreground anyway).
 
 Porting method: each feature lands as a patch under `patches/` applied to
 the pinned sources, one build + smoke test at a time.

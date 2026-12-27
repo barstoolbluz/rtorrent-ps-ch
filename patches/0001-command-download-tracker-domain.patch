@@ -1,0 +1,92 @@
+--- a/src/command_download.cc
++++ b/src/command_download.cc
+@@ -2,6 +2,7 @@
+ 
+ #include <cassert>
+ #include <cstdio>
++#include <cstring>
+ #include <functional>
+ #include <netdb.h>
+ #include <unistd.h>
+@@ -668,6 +669,73 @@
+ const std::string& cg_d_group_name(core::Download* download);
+ void               cg_d_group_set(core::Download* download, const torrent::Object& arg);
+ 
++// rTorrent-PS port: the domain of the download's "main" tracker.
++//
++// Ported from rTorrent-PS's command_pyroscope.cc (get_active_tracker +
++// get_active_tracker_domain): pick the tracker PS considers "active" (a
++// usable HTTP tracker, preferring one that has scrape data), then snip
++// the tracker URL down to its domain name. Enables view sorting and
++// filtering by tracker, e.g.:
++//
++//   view.add = by-tracker
++//   view.sort_current = by-tracker,"compare=++,d.tracker_domain=,d.name="
++static std::string
++get_active_tracker_domain(core::Download& download) {
++  const auto tc = download.tracker_controller();
++
++  std::string url;
++  int32_t     fallback_idx = -1;
++
++  for (uint32_t i = 0; i < tc.size(); i++) {
++    const auto tracker = tc.at(i);
++
++    if (tracker.is_valid() && tracker.is_usable() && tracker.type() == torrent::TRACKER_HTTP) {
++      if (fallback_idx < 0)
++        fallback_idx = i;
++
++      const auto state = tracker.state();
++
++      if (state.scrape_complete() || state.scrape_incomplete()) {
++        url = tracker.url();
++        break;
++      }
++    }
++  }
++
++  if (url.empty()) {
++    if (fallback_idx >= 0)
++      url = tc.at(static_cast<uint32_t>(fallback_idx)).url();
++    else if (tc.size() > 0)
++      url = tc.at(0).url();
++  }
++
++  if (url.empty())
++    return url;
++
++  // Snip the URL down to the domain name.
++  // (Upstream rTorrent-PS only stripped http/https, which collapsed every
++  // udp:// tracker to the literal domain "udp"; strip it here too.)
++  if (url.compare(0, 7, "http://") == 0)  url = url.substr(7);
++  if (url.compare(0, 8, "https://") == 0) url = url.substr(8);
++  if (url.compare(0, 6, "udp://") == 0)   url = url.substr(6);
++  if (url.find('/') > 0)                  url = url.substr(0, url.find('/'));
++  if (url.find(':') > 0)                  url = url.substr(0, url.find(':'));
++
++  // Remove some common cruft.
++  static const char* const domain_cruft[] = {
++    "tracker", "1.", "2.", "001.", ".", "www.", "cfdata.", nullptr
++  };
++
++  for (const char* const* cruft = domain_cruft; *cruft; cruft++) {
++    const int cruft_len = strlen(*cruft);
++
++    if (url.compare(0, cruft_len, *cruft) == 0)
++      url = url.substr(cruft_len);
++  }
++
++  return url;
++}
++
+ void
+ initialize_command_download() {
+   CMD2_DL("d.hash",                           [](auto* download, auto) { return torrent::utils::transform_to_hex_str(download->info()->hash()); });
+@@ -903,6 +971,7 @@
+   // TODO: Deprecate 'd.tracker_focus'.
+   CMD2_DL         ("d.tracker_focus",        std::bind(&core::Download::tracker_list_size, std::placeholders::_1));
+   CMD2_DL         ("d.tracker_size",         std::bind(&core::Download::tracker_list_size, std::placeholders::_1));
++  CMD2_DL         ("d.tracker_domain",       [](auto* download, auto) { return get_active_tracker_domain(*download); });
+ 
+   CMD2_DL         ("d.tracker.has_active",            std::bind(&torrent::tracker::TrackerControllerWrapper::has_active_trackers, CMD2_BIND_TC));
+   CMD2_DL         ("d.tracker.has_active_not_scrape", std::bind(&torrent::tracker::TrackerControllerWrapper::has_active_trackers_not_scrape, CMD2_BIND_TC));

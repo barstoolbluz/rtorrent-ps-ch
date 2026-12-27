@@ -71,6 +71,11 @@ let
       hash = "sha256-Dn3Fm9SFPJVJDF4TKPCpf9EaTlood7tthia1uVgLT1c=";
     };
 
+    # rTorrent-PS ports land here, one patch per feature. Currently:
+    # d.tracker_domain (view sorting/filtering by tracker).
+    patches = [ ./patches/0001-command-download-tracker-domain.patch ];
+    patchFlags = [ "-p1" ];
+
     strictDeps = true;
 
     nativeBuildInputs = [
