@@ -1,0 +1,126 @@
+--- a/src/ui/download_list.h
++++ b/src/ui/download_list.h
+@@ -75,6 +75,10 @@
+   core::View*         current_view();
+   void                set_current_view(const std::string& name);
+ 
++  // rTorrent-PS port: accessor for the per-display UI elements, used by
++  // ui.bind_key (see command_ui.cc).
++  ElementBase*        display(Display d) { return m_uiArray[d]; }
++
+   void                slot_open_uri(slot_string s) { m_slot_open_uri = s; }
+ 
+   void                unfocus_download(core::Download* d);
+--- a/src/command_ui.cc
++++ b/src/command_ui.cc
+@@ -4,6 +4,7 @@
+ 
+ #include <cerrno>
+ #include <ctime>
++#include <cstdlib>
+ #include <limits>
+ #include <regex>
+ #include <torrent/utils/log.h>
+@@ -13,8 +14,10 @@
+ #include "display/canvas.h"
+ #include "ui/root.h"
+ #include "ui/download_list.h"
++#include "ui/element_download_list.h"
+ #include "display/color_map.h"
+ #include "rpc/parse.h"
++#include "rpc/parse_commands.h"
+ 
+ #include "globals.h"
+ #include "control.h"
+@@ -817,6 +820,82 @@
+   return torrent::Object();
+ }
+ 
++// rTorrent-PS port: runtime key bindings for the download list.
++//
++// Ported from rTorrent-PS's command_pyroscope.cc (apply_ui_bind_key):
++// binds a key to a command string, executed through
++// ElementDownloadList::receive_command (the focused download is the
++// target when one exists). Key definitions: a single character, "^X" for
++// control characters, or a four-digit octal curses code (e.g. 0523 for
++// PgUp). Only "download_list" is supported, as in rTorrent-PS.
++//
++//   ui.bind_key = download_list, %, "ui.current_view.set=by-tracker"
++static std::map<int, std::string> s_bound_commands;
++
++torrent::Object
++apply_ui_bind_key(rpc::target_type target, const torrent::Object& rawArgs) {
++  const torrent::Object::list_type& args = rawArgs.as_list();
++
++  if (args.size() != 3)
++    throw torrent::input_error("Expecting display, key, and commands.");
++
++  torrent::Object::list_const_iterator itr = args.begin();
++  const std::string& element  = (itr++)->as_string();
++  const std::string& keydef   = (itr++)->as_string();
++  const std::string& commands = (itr++)->as_string();
++  const bool verbose = rpc::call_command_value("ui.bind_key.verbose");
++
++  // Parse the key definition.
++  if (keydef.empty() || keydef.size() > (keydef[0] == '0' ? 4 : keydef[0] == '^' ? 2 : 1))
++    throw torrent::input_error("Bad key definition.");
++
++  int key = keydef[0];
++
++  if (key == '^' && keydef.size() > 1)
++    key = keydef[1] & 31;
++
++  if (key == '0' && keydef.size() != 1) {
++    if (keydef.size() != 4)
++      throw torrent::input_error("Bad key definition (expected 4 digit octal code).");
++
++    key = (int)strtol(keydef.c_str(), nullptr, 8);
++  }
++
++  if (element != "download_list")
++    throw torrent::input_error(std::string("Unknown display ") + element);
++
++  ui::DownloadList* dl_list = control->ui()->download_list();
++
++  if (!dl_list)
++    throw torrent::input_error("No download list.");
++
++  ui::ElementBase* display = dl_list->display(ui::DownloadList::DISPLAY_DOWNLOAD_LIST);
++
++  if (!display)
++    throw torrent::input_error("Display not found.");
++
++  // Bind the key to the given commands. The string is kept in
++  // s_bound_commands so the c_str() passed to the slot remains valid.
++  const bool new_binding = display->bindings().find(key) == display->bindings().end();
++
++  s_bound_commands[key] = commands;
++
++  display->bindings()[key] = std::bind(&ui::ElementDownloadList::receive_command,
++                                       static_cast<ui::ElementDownloadList*>(display),
++                                       s_bound_commands[key].c_str());
++
++  if (!new_binding && verbose) {
++    std::string msg = "Replaced key binding for " + keydef + " in " + element + " with " + commands.substr(0, 30);
++
++    if (commands.size() > 30)
++      msg += "...";
++
++    control->core()->push_log(msg.c_str());
++  }
++
++  return torrent::Object();
++}
++
+ void
+ initialize_command_ui() {
+   CMD2_VAR_STRING  ("keys.layout", "qwerty");
+@@ -853,6 +932,8 @@
+   CMD2_DL          ("ui.unfocus_download",   std::bind(&cmd_ui_unfocus_download, std::placeholders::_1));
+   CMD2_ANY         ("ui.current_view",       std::bind(&cmd_ui_current_view));
+   CMD2_ANY_STRING  ("ui.current_view.set",   std::bind(&cmd_ui_set_view, std::placeholders::_2));
++  CMD2_ANY          ("ui.bind_key",           &apply_ui_bind_key);
++  CMD2_VAR_VALUE    ("ui.bind_key.verbose",   1);
+ 
+   CMD2_ANY         ("ui.input.history.size",     std::bind(&ui::Root::get_input_history_size, control->ui()));
+   CMD2_ANY_VALUE_V ("ui.input.history.size.set", std::bind(&ui::Root::set_input_history_size, control->ui(), std::placeholders::_2));

@@ -39,8 +39,13 @@ download-list selection by a full page / to the ends.
 - [ ] Footer sparklines (`network.history.*`, braille rate graphs)
 - [ ] Item search (`ui.find.*`, Ctrl-F)
 - [ ] Custom + progress colors (`ui.color.custom1-9`, `ui.color.progress0-120`)
-- [ ] `ui.bind_key` (runtime key bindings — e.g. a key for the by-tracker
-      view) and `trackers.alias` (friendly tracker names)
+- [x] **`ui.bind_key`** — runtime key bindings (patch:
+      `patches/0002-command-ui-bind-key.patch`). Verified end-to-end:
+      `%` rebound to switch to the by-tracker view, rebinding an already
+      bound key logs "Replaced key binding", and a four-digit octal
+      definition (`0523` = PgUp) overrides the built-in binding. Like
+      upstream PS it must be wrapped in `schedule` (see migration notes).
+- [ ] `trackers.alias` (friendly tracker names)
 - [ ] Small features: log timestamps, human-readable sizes, throttle-speed
       display, `convert.human_size`, ...
 
@@ -49,6 +54,13 @@ download-list selection by a full page / to the ends.
 - `schedule2` is deprecated in 0.16.x (redirect to `schedule`, only
   registered with `-D`); rename `schedule2 = x,a,b,cmd` to
   `schedule = x,a,b,cmd` (same semantics).
+- UI commands (`ui.bind_key`, `ui.current_view.set`, ...) run at rc-parse
+  time, before the UI is initialized — a bare `ui.bind_key = ...` fails
+  with "UI is not available." Wrap them in `schedule` so they execute
+  from the event loop instead:
+  `schedule = bind1,2,0,"ui.bind_key=download_list,%,ui.current_view.set=by-tracker"`
+  (field 2 = seconds until first run, field 3 = repeat interval; `0` runs
+  the command once).
 - `-n` means "don't load rtorrent.rc" (it does not mean "no daemon";
   0.16.x runs in the foreground anyway).
 
