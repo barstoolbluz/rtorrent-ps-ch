@@ -1,5 +1,5 @@
 {
-  description = "rTorrent-PS-CH: rTorrent 0.9.8 with the rTorrent-PS canvas/colour UI, as a Nix flake";
+  description = "rTorrent-PS port in progress: rTorrent 0.16.32 base with the PS UI features rebased on top";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
