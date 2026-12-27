@@ -72,11 +72,12 @@ let
     };
 
     # rTorrent-PS ports land here, one patch per feature. Currently:
-    # d.tracker_domain (view sorting/filtering by tracker) and
-    # ui.bind_key (runtime key bindings).
+    # d.tracker_domain (view sorting/filtering by tracker), ui.bind_key
+    # (runtime key bindings) and trackers.alias (friendly tracker names).
     patches = [
       ./patches/0001-command-download-tracker-domain.patch
       ./patches/0002-command-ui-bind-key.patch
+      ./patches/0003-command-trackers-alias.patch
     ];
     patchFlags = [ "-p1" ];
 

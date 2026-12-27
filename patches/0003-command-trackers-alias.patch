@@ -1,0 +1,78 @@
+--- a/src/command_download.cc
++++ b/src/command_download.cc
+@@ -4,6 +4,7 @@
+ #include <cstdio>
+ #include <cstring>
+ #include <functional>
++#include <map>
+ #include <netdb.h>
+ #include <unistd.h>
+ #include <fnmatch.h>
+@@ -736,6 +737,57 @@
+   return url;
+ }
+ 
++// rTorrent-PS port: friendly tracker aliases.
++//
++// Ported from rTorrent-PS's ui_pyroscope.cc (tracker_aliases,
++// get_active_tracker_alias, cmd_d_tracker_alias,
++// cmd_trackers_alias_set_key and cmd_trackers_alias_items): maps tracker
++// domains (as reported by d.tracker_domain) to friendly names.
++// d.tracker_alias falls back to the domain when no alias is set, so it
++// can be used as a view sort/filter key interchangeably:
++//
++//   trackers.alias.set_key = alpha.test,my-tracker
++//   view.sort_current = by-tracker,"compare=++,d.tracker_alias=,d.name="
++static std::map<std::string, std::string> s_tracker_aliases;
++
++static std::string
++get_active_tracker_alias(const std::string& domain) {
++  if (domain.empty())
++    return domain;
++
++  const auto itr = s_tracker_aliases.find(domain);
++
++  if (itr != s_tracker_aliases.end() && !itr->second.empty())
++    return itr->second;
++
++  return domain;
++}
++
++torrent::Object
++apply_trackers_alias_set_key(const torrent::Object::list_type& args) {
++  if (args.size() != 2)
++    throw torrent::input_error("trackers.alias.set_key: expecting two arguments!");
++
++  auto itr = args.begin();
++  const std::string domain = (itr++)->as_string();
++  const std::string alias = (itr++)->as_string();
++
++  s_tracker_aliases[domain] = alias;
++
++  return torrent::Object();
++}
++
++torrent::Object
++apply_trackers_alias_items() {
++  torrent::Object rawResult = torrent::Object::create_list();
++  torrent::Object::list_type& result = rawResult.as_list();
++
++  for (const auto& [domain, alias] : s_tracker_aliases)
++    result.push_back(domain + "=" + alias);
++
++  return rawResult;
++}
++
+ void
+ initialize_command_download() {
+   CMD2_DL("d.hash",                           [](auto* download, auto) { return torrent::utils::transform_to_hex_str(download->info()->hash()); });
+@@ -972,6 +1024,9 @@
+   CMD2_DL         ("d.tracker_focus",        std::bind(&core::Download::tracker_list_size, std::placeholders::_1));
+   CMD2_DL         ("d.tracker_size",         std::bind(&core::Download::tracker_list_size, std::placeholders::_1));
+   CMD2_DL         ("d.tracker_domain",       [](auto* download, auto) { return get_active_tracker_domain(*download); });
++  CMD2_DL         ("d.tracker_alias",        [](auto* download, auto) { return get_active_tracker_alias(get_active_tracker_domain(*download)); });
++  CMD2_ANY_LIST   ("trackers.alias.set_key", std::bind(&apply_trackers_alias_set_key, std::placeholders::_2));
++  CMD2_ANY        ("trackers.alias.items",   std::bind(&apply_trackers_alias_items));
+ 
+   CMD2_DL         ("d.tracker.has_active",            std::bind(&torrent::tracker::TrackerControllerWrapper::has_active_trackers, CMD2_BIND_TC));
+   CMD2_DL         ("d.tracker.has_active_not_scrape", std::bind(&torrent::tracker::TrackerControllerWrapper::has_active_trackers_not_scrape, CMD2_BIND_TC));

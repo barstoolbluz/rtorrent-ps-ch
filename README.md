@@ -45,7 +45,13 @@ download-list selection by a full page / to the ends.
       bound key logs "Replaced key binding", and a four-digit octal
       definition (`0523` = PgUp) overrides the built-in binding. Like
       upstream PS it must be wrapped in `schedule` (see migration notes).
-- [ ] `trackers.alias` (friendly tracker names)
+- [x] **`trackers.alias`** — friendly tracker names (patch:
+      `patches/0003-command-trackers-alias.patch`). `trackers.alias.set_key`
+      maps domains (as reported by `d.tracker_domain`) to aliases;
+      `d.tracker_alias` returns the alias or falls back to the domain,
+      so it sorts/filters interchangeably with `d.tracker_domain`.
+      Verified end-to-end with a by-alias view over six fixture
+      torrents.
 - [ ] Small features: log timestamps, human-readable sizes, throttle-speed
       display, `convert.human_size`, ...
 
