@@ -1,0 +1,228 @@
+--- a/src/display/window.h
++++ b/src/display/window.h
+@@ -50,6 +50,10 @@
+   bool                is_bottom() const                    { return m_flags & flag_bottom; }
+   void                set_bottom(bool state)               { if (state) m_flags |= flag_bottom; else m_flags &= ~flag_bottom; }
+ 
++  // rTorrent-PS port hook: the statusbar grows to three lines when the
++  // network history sparklines are enabled (network.history.depth).
++  void                set_min_height(extent_type h)        { m_min_height = h; }
++
+   bool                is_width_dynamic() const             { return m_max_width > m_min_width; }
+   bool                is_height_dynamic() const            { return m_max_height > m_min_height; }
+ 
+--- a/src/display/window_statusbar.h
++++ b/src/display/window_statusbar.h
+@@ -7,10 +7,22 @@
+ 
+ namespace display {
+ 
++// rTorrent-PS port: network history sparklines (ui_pyroscope.cc).
++// Two-line up/down rate graphs rendered above the status line when
++// the depth is nonzero. Sample on a schedule to keep them current:
++//
++//   network.history.depth.set = 60
++//   schedule = net_history,0,1,"network.history.sample"
++int          network_history_depth();
++void         network_history_depth_set(int depth);
++void         network_history_sample();
++void         network_history_refresh();
++
+ class WindowStatusbar : public Window {
+ public:
+   WindowStatusbar() :
+-      Window(new Canvas, 0, 0, 1, extent_full, extent_static) {}
++      Window(new Canvas, 0, 0, network_history_depth() > 0 ? 3 : 1,
++             extent_full, extent_static) {}
+ 
+   virtual void   redraw();
+ 
+--- a/src/display/window_statusbar.cc
++++ b/src/display/window_statusbar.cc
+@@ -4,36 +4,144 @@
+ #include <torrent/rate.h>
+ #include <torrent/torrent.h>
+ 
++#include <algorithm>
++#include <string>
++
+ #include "control.h"
+ #include "canvas.h"
++#include "manager.h"
++#include "rpc/parse_commands.h"
++#include "ui/root.h"
+ #include "utils.h"
+ #include "window_statusbar.h"
+ 
+ namespace display {
+ 
++// rTorrent-PS port: network history sparklines (ui_pyroscope.cc).
++static int s_network_history_depth = 0;
++static uint32_t network_history_count = 0;
++static uint32_t* network_history_up = nullptr;
++static uint32_t* network_history_down = nullptr;
++static std::string network_history_up_str;
++static std::string network_history_down_str;
++
++int
++network_history_depth() {
++  return s_network_history_depth;
++}
++
++void
++network_history_depth_set(int depth) {
++  if (depth < 0)
++    depth = 0;
++
++  if (s_network_history_depth) {
++    delete[] network_history_up;
++    delete[] network_history_down;
++    network_history_up = network_history_down = nullptr;
++  }
++
++  s_network_history_depth = depth;
++  network_history_count = 0;
++
++  if (s_network_history_depth) {
++    // Zero-filled: the first render happens before any sample.
++    network_history_up = new uint32_t[s_network_history_depth]();
++    network_history_down = new uint32_t[s_network_history_depth]();
++  }
++
++  // Relayout the statusbar when the UI is up; rc-time sets are picked
++  // up by the WindowStatusbar constructor instead.
++  if (auto* statusbar = control->ui()->window_statusbar().get()) {
++    statusbar->set_min_height(s_network_history_depth ? 3 : 1);
++    control->display()->adjust_layout();
++  }
++
++  network_history_refresh();
++}
++
++static void
++network_history_format(std::string& buf, char kind, uint32_t* data) {
++  uint32_t samples = std::min(network_history_count, (uint32_t)s_network_history_depth);
++  uint32_t min_rate = *std::min_element(data, data + samples);
++  uint32_t max_rate = *std::max_element(data, data + samples);
++  char buffer[80];
++
++  snprintf(buffer, sizeof(buffer), "%c ⌈%s⌉⌊%s⌋%s", kind,
++           human_size(max_rate, 0).c_str(), human_size(min_rate, 0).c_str(),
++           rpc::call_command_value("network.history.auto_scale") ? "↨ " : "  ");
++  buf = buffer;
++
++  if (max_rate > 102) {
++    const char* meter[] = {"⠀", "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"};
++    uint32_t base = rpc::call_command_value("network.history.auto_scale") ? min_rate : 0;
++
++    for (uint32_t i = 1; i <= samples; ++i) {
++      uint32_t idx = (network_history_count - i) % s_network_history_depth;
++
++      if (max_rate > base)
++        buf += meter[std::min(8U, (data[idx] - base) * 9 / (max_rate - base))];
++      else
++        buf += " ";
++    }
++  }
++
++  buf += " ";
++}
++
++void
++network_history_refresh() {
++  if (s_network_history_depth) {
++    network_history_format(network_history_up_str, 'U', network_history_up);
++    network_history_format(network_history_down_str, 'D', network_history_down);
++  }
++}
++
++void
++network_history_sample() {
++  if (s_network_history_depth) {
++    network_history_up[network_history_count % s_network_history_depth] = torrent::up_rate()->rate();
++    network_history_down[network_history_count % s_network_history_depth] = torrent::down_rate()->rate();
++    ++network_history_count;
++  }
++
++  network_history_refresh();
++}
++
+ void
+ WindowStatusbar::redraw() {
+   schedule_update();
+ 
+   m_canvas->erase();
+ 
++  // rTorrent-PS port: two sparkline lines above the status line when
++  // enabled (and the frame was relaid out to give us the room).
++  const bool history = s_network_history_depth > 0 && m_canvas->height() >= 3;
++  const int status_row = history ? 2 : 0;
++
+   std::vector<char> buffer(m_canvas->width() + 1);
+   char* position;
+   char* last = buffer.data() + m_canvas->width();
+ 
++  if (history) {
++    m_canvas->print(0, 0, "%s", network_history_up_str.c_str());
++    m_canvas->print(0, 1, "%s", network_history_down_str.c_str());
++  }
++
+   position = print_status_info(buffer.data(), last);
+-  m_canvas->print(0, 0, "%s", buffer.data());
++  m_canvas->print(0, status_row, "%s", buffer.data());
+ 
+   last = last - (position - buffer.data());
+ 
+   if (last > buffer.data()) {
+     position = print_status_extra(buffer.data(), last);
+-    m_canvas->print(m_canvas->width() - (position - buffer.data()), 0, "%s", buffer.data());
++    m_canvas->print(m_canvas->width() - (position - buffer.data()), status_row, "%s", buffer.data());
+   }
+ 
+-  m_canvas->set_attr(0, 0, -1, RCOLOR_FOOTER);
++  for (int y = 0; y <= status_row; ++y)
++    m_canvas->set_attr(0, y, -1, RCOLOR_FOOTER);
+ 
+   m_lastTick = control->tick();
+ }
+ 
+-}
++}
+\ No newline at end of file
+--- a/src/command_network.cc
++++ b/src/command_network.cc
+@@ -24,6 +24,7 @@
+ #include "command_helpers.h"
+ #include "core/download.h"
+ #include "core/manager.h"
++#include "display/window_statusbar.h"
+ #include "rpc/scgi.h"
+ #include "ui/root.h"
+ #include "rpc/parse.h"
+@@ -431,6 +432,13 @@
+   CMD_ANY         ("network.prefer.ipv6",                    [nw_config](auto, auto)         { return nw_config->is_prefer_ipv6(); });
+   CMD_ANY_VALUE_V ("network.prefer.ipv6.set",                [nw_config](auto, auto& value)  { return nw_config->set_prefer_ipv6(value); });
+ 
++  // rTorrent-PS port: network history sparklines (display/window_statusbar.h).
++  CMD_ANY         ("network.history.depth",     [](auto, auto)          { return display::network_history_depth(); });
++  CMD_ANY_VALUE_V ("network.history.depth.set", [](auto, auto& value)   { display::network_history_depth_set(value); return torrent::Object(); });
++  CMD_ANY         ("network.history.sample",    [](auto, auto)          { display::network_history_sample(); return torrent::Object(); });
++  CMD_ANY         ("network.history.refresh",   [](auto, auto)          { display::network_history_refresh(); return torrent::Object(); });
++  CMD_VAR_BOOL    ("network.history.auto_scale", true);
++
+   rpc::rpc.mark_safe("network.port_open");
+   rpc::rpc.mark_safe("network.port_random");
+   rpc::rpc.mark_safe("network.port_range");
+@@ -456,6 +464,12 @@
+   rpc::rpc.mark_safe("network.xmlrpc.size_limit");
+   rpc::rpc.mark_safe("network.open_sockets");
+ 
++  // rTorrent-PS port: network history sparklines.
++  rpc::rpc.mark_safe("network.history.depth");
++  rpc::rpc.mark_safe("network.history.sample");
++  rpc::rpc.mark_safe("network.history.refresh");
++  rpc::rpc.mark_safe("network.history.auto_scale");
++
+   rpc::rpc.mark_safe("network.http.cacert");
+   rpc::rpc.mark_safe("network.http.capath");
+   rpc::rpc.mark_safe("network.proxy.global");

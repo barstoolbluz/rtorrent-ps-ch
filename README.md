@@ -40,7 +40,14 @@ download-list selection by a full page / to the ends.
       port strips `udp://` too.
 - [ ] Canvas v2: responsive custom columns (`ui.column.render/hide/show`,
       `ui.canvas_color`, collapsed views) — the big one (`ui_pyroscope.cc`)
-- [ ] Footer sparklines (`network.history.*`, braille rate graphs)
+- [x] **Footer sparklines** — `network.history.*` (patch:
+      `patches/0007-display-network-sparklines.patch`). Two-line
+      up/down rate graphs above the status line: `U ⌈max⌉⌊min⌋↨`
+      headers (human_size units) plus a nine-level block-element
+      meter, auto-scaled via `network.history.auto_scale`. Enable
+      with `network.history.depth.set = 60` and a sampling schedule
+      (`schedule = net_history,0,1,"network.history.sample"`); the
+      statusbar grows to three lines while enabled.
 - [x] **Item search** — `ui.find.*`, Ctrl-F (patch:
       `patches/0005-command-ui-find.patch`). Ctrl-F opens a "find"
       prompt; Enter jumps focus to the next download whose name matches
