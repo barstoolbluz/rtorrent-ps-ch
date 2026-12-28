@@ -59,3 +59,13 @@ protocol.encryption.set=prefer
 # talks to; the TCP variant below is for remote control.
 network.scgi.open_local=~/rtorrent/scgi.sock
 #network.scgi.open_port=5000
+
+# --- by-tracker view + '%' toggle ------------------------------------
+# The ported d.tracker_domain feature: a view sorted by each download's
+# tracker domain, then name. Collapsed so the canvas columns render for
+# it like the built-in views. '%' toggles between it and the main view;
+# the branch condition re-evaluates the current view on every press.
+view.add = by-tracker
+view.collapsed.toggle = by-tracker
+view.sort_current = by-tracker,"compare=++,d.tracker_domain=,d.name="
+schedule = bindpct,0,0,"ui.bind_key=download_list,%,\"branch=\\\"$string.equals=$ui.current_view=,by-tracker\\\",ui.current_view.set=main,ui.current_view.set=by-tracker\""

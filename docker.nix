@@ -128,7 +128,7 @@ pkgs.dockerTools.buildLayeredImage {
       "HOME=/root"
       "PATH=${pkgs.byobu}/bin:${rtorrent}/bin:${pkgs.tmux}/bin:${pkgs.coreutils}/bin:${pkgs.python3Minimal}/bin:${pkgs.bash}/bin:/bin:/usr/bin:/sbin:/usr/sbin"
       # UTF-8 locale: without it the tmux server starts in the C locale and
-      # mangles the canvas's multibyte glyphs (⇳ ❢ ☢ … come out as ~),
+      # mangles the canvas's multibyte glyphs (⇳ ⚠ ► … come out as ~),
       # verified empirically. C.UTF-8 is glibc-built-in (no locale-gen).
       "LANG=C.UTF-8"
       # byobu's tmux profile does `set -g default-terminal "$BYOBU_TERM"`,

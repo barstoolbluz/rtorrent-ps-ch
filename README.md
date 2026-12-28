@@ -42,15 +42,17 @@ download-list selection by a full page / to the ends.
       merged into 0.16.x, handles the string fields). One fix beyond the
       faithful port: upstream rTorrent-PS only stripped `http(s)://`,
       collapsing every `udp://` tracker to the literal domain "udp"; this
-      port strips `udp://` too.
+      port strips `udp://` too. The production rc ships this view
+      collapsed (so the canvas columns render for it) with `%`
+      toggling between it and the main view.
 - [x] **Canvas v2** — custom columns, collapsed views, PS colors (patch:
       `patches/0008-display-canvas-v2.patch`; the big one,
       `ui_pyroscope.cc` + `ui_pyroscope.h`). The download list becomes
       PS's column canvas: a `ui.column.render` method multi holds
       `sort:len[:Ccolordef]:title` column definitions whose values are
       command strings evaluated per row (the 17 PS default columns ship
-      with the port: status flags ❢, open/active ☢, tied ☍, ignore-commands
-      ⌘, scrape ↺⤴⤵, traffic ↕, peers ℞, up/last-active ∆⋮⟲, uploaded Σ⇈,
+      with the port: status flags ⚠, open/active ►, tied ⚓, ignore-commands
+      ⚙, scrape ↺⤴⤵, traffic ↕, peers ℞, up/last-active ∆⋮⟲, uploaded Σ⇈,
       down/completion ∇◷, size ⛁, progress ⣿, ratio ☯, priority ✰,
       throttle ⊘, tagged ⚑). `?`-prefixed columns are *sacrificial* and
       dropped in narrow mode. Hiding/showing: `ui.column.hide/show` +
@@ -331,7 +333,7 @@ see the comments in docker.nix):
   `screen` (8 colors), and rtorrent refuses to start — its
   `bold bright red` color definition is index 9 ≥ 8.
 - `LANG=C.UTF-8` — without a UTF-8 locale the tmux server mangles the
-  canvas's multibyte glyphs (`⇳ ❢ ☢ …` render as `~`).
+  canvas's multibyte glyphs (`⇳ ⚠ ► …` render as `~`).
 
 ### podman notes
 

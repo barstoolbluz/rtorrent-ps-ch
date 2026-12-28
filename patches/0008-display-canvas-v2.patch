@@ -1363,18 +1363,18 @@
 +    // 95:    RCOLOR_ALERT
 +    // 96:    RCOLOR_UP_TIME
 +
-+    // Status flags (❢ ☢ ☍ ⌘)
-+    "method.set_key = ui.column.render, \"100:1C95/1:❢\","
++    // Status flags (⚠ ► ⚓ ⚙)
++    "method.set_key = ui.column.render, \"100:1C95/1:⚠\","
 +    "    ((array.at, {\" \", \"♺\", \"ʘ\", \"⚠\", \"◔\", \"⇕\", \"↯\", \"¿\","
 +    "                 \"⨂\", \"⋫\", \"☡\"}, ((d.message.alert)) ))\n"
 +
-+    "method.set_key = ui.column.render, \"110:?1C92/1:☢\","
++    "method.set_key = ui.column.render, \"110:?1C92/1:►\","
 +    "    ((string.map, ((cat, ((d.is_open)), ((d.is_active)))), {00, \"▪\"}, {01, \"▪\"}, {10, \"╍\"}, {11, \"▹\"}))\n"
 +
-+    "method.set_key = ui.column.render, \"120:?1:☍\","
++    "method.set_key = ui.column.render, \"120:?1:⚓\","
 +    "    ((array.at, {\"⚯\", \" \"}, ((not, ((d.tied_to_file)) )) ))\n"
 +
-+    "method.set_key = ui.column.render, \"130:?1:⌘\","
++    "method.set_key = ui.column.render, \"130:?1:⚙\","
 +    "    ((array.at, {\"⚒\", \"◌\"}, ((d.ignore_commands)) ))\n"
 +
 +    // Scrape info (↺ ⤴ ⤵)
