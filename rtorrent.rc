@@ -19,8 +19,10 @@ network.listen.port.set=56377
 # The session dir must exist before the first run (rtorrent will not
 # create it: "Could not lock session directory"); mkdir -p first:
 #   mkdir -p ~/rtorrent/session
-# The start dir is created automatically when torrents are added.
-directory.default.set=~/rtorrent/start/
+# The work dir is created automatically when torrents are added.
+# ~/rtorrent/start is the inbox: drop .torrent files there and
+# watch-inbox.py loads them into work/ (README: "Watching the inbox").
+directory.default.set=~/rtorrent/work/
 session.path.set=~/rtorrent/session/
 
 # --- protocol encryption: prefer encrypted, allow plaintext ----------
@@ -52,6 +54,7 @@ protocol.encryption.set=prefer
 
 # Remote control — SCGI is the 0.16.x way (no XML-RPC server commands
 # exist in 0.16.32; the tinyxml2 build flag only backs rpc dialect
-# helpers)
+# helpers). The unix socket is local-only and is what watch-inbox.py
+# talks to; the TCP variant below is for remote control.
+network.scgi.open_local=~/rtorrent/scgi.sock
 #network.scgi.open_port=5000
-#network.scgi.open_local=/run/rtorrent/scgi.sock

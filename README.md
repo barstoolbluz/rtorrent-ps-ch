@@ -225,6 +225,46 @@ in 0.16.x is via SCGI (`network.scgi.open_port` /
 0.16.32). Remember: the session directory must exist before the first
 run (`mkdir -p`).
 
+### Watching the inbox
+
+`watch-inbox.py` polls `~/rtorrent/start` for new `.torrent` files and
+loads them into the running rtorrent over its SCGI unix socket
+(`network.scgi.open_local` in `rtorrent.rc`; 0.16.x SCGI speaks
+JSON-RPC/XML-RPC only — the old command-string interface is gone).
+
+`load.start` is asynchronous — it returns success before the bencode
+is parsed — so the watcher *verifies* each load by polling
+`view.size` until the count increases. Confirmed files move to
+`~/rtorrent/loaded/` (timestamped on name collision); anything that
+can't be confirmed (corrupt torrent, rtorrent down) stays in the
+inbox and retries on the next sweep.
+
+    ./watch-inbox.py --once     # single sweep
+    ./watch-inbox.py           # daemon loop (5s interval)
+    # flags: --inbox --scgi --loaded --view --interval --settle
+    #        --verify-timeout   (defaults match rtorrent.rc)
+
+```ini
+# systemd unit (paths assume the rtorrent.rc defaults; adjust if you
+# run the -o-flag variant of the rtorrent unit above)
+[Unit]
+Description=rtorrent inbox watcher
+After=rtorrent.service
+Requires=rtorrent.service
+
+[Service]
+User=rtorrent
+ExecStart=/srv/rtorrent-ps-ch/watch-inbox.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/rtorrent/rtorrent
+
+[Install]
+WantedBy=multi-user.target
+```
+
 ## Testing
 
 ```bash
