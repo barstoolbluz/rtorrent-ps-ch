@@ -57,6 +57,17 @@ let
     # The rc expects this layout; the session dir must pre-exist.
     install -d "$HOME"/rtorrent/{session,start,loaded,work}
 
+    # A clean `podman stop` lets rtorrent release its session lock, but a
+    # forced kill (`podman rm -f`) or a crash leaves it behind — and since
+    # every container start gets a new hostname, rtorrent's own stale-lock
+    # detection (which matches on hostname) can never reclaim it. This
+    # container owns the session volume exclusively, so any lock present
+    # at startup is from a previous, dead lifetime: clear it.
+    if [ -e "$HOME"/rtorrent/session/rtorrent.lock ]; then
+      echo "rt-entrypoint: clearing stale session lock from a previous start" >&2
+      rm -f "$HOME"/rtorrent/session/rtorrent.lock
+    fi
+
     # Forward docker's stop signals to rtorrent and wait for it to
     # finish (it saves session state on SIGTERM/SIGHUP) before the
     # container goes away. Stop the inbox watcher too.

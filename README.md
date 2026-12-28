@@ -306,6 +306,13 @@ fatal for a seeder. The entrypoint creates the `session/start/loaded/
 work` layout the rc expects, and on `stop` forwards SIGTERM to
 rtorrent and waits for the session save before exiting (exit 0).
 
+On startup the entrypoint also clears a stale `session/rtorrent.lock`:
+rtorrent's own stale-detection matches on *hostname*, which changes on
+every container start, so a lock left by a force-killed (`podman rm -f`)
+or crashed container would otherwise block every restart. A clean
+`podman stop` releases the lock itself, so this only matters after `rm
+-f` or a crash — and the session data in the volume is never touched.
+
 The container is **fully self-contained**: `watch-inbox.py` and a
 stdlib-only python3 are baked into the image, and the entrypoint runs
 the watcher as a background process. Drop `.torrent` files into
