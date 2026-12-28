@@ -163,3 +163,21 @@ nix run .#              # same, straight from the flake
 
 rTorrent reads `~/.rtorrent.rc`; session/download state from the 0.9.x
 docker image carries over (resume files are 0.9.x/0.16.x compatible).
+
+## Testing
+
+```bash
+./test.sh          # automated checks (needs tmux + python3): builds the
+                   # flake, generates three fixture torrents, runs rtorrent
+                   # in a tmux pane and asserts the ported features
+./test.sh play     # interactive playground: isolated HOME with a feature
+                   # rc + fixtures, then drops you into rtorrent (no tmux)
+```
+
+`test.sh` covers the collapsed canvas (header glyphs, `{tracker alias}`
+labels, human-readable sizes, sparklines), `*` collapse/expand, `/`
+sacrificial-column toggle, F3 find, the new command surface
+(`ui.column.*`, `convert.time_delta`, `convert.magnitude`,
+`system.colors.max`, `ui.canvas_color`), narrow/tiny-terminal behavior,
+and the by-tracker view. `RTORRENT_BIN=/path` skips the build; `KEEP=1`
+keeps the test directory.
