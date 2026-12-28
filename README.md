@@ -178,8 +178,10 @@ cat examples/color_scheme256.rc >> ~/.rtorrent.rc
 ## Running in production
 
 The flake builds a self-contained binary — no docker image needed.
-rTorrent 0.16.x starts the curses UI at launch unless daemon mode is
-on; headless runs (systemd, no tty) need:
+The shipped `rtorrent.rc` defaults to daemon mode OFF (the PS canvas
+UI runs in your terminal). Headless runs (systemd, no tty) need daemon
+mode on — without it rtorrent starts the curses UI at launch and dies
+without a terminal:
 
     system.daemon.set=true
 
@@ -204,6 +206,7 @@ Wants=network-online.target
 User=rtorrent
 ExecStartPre=/bin/mkdir -p /srv/rtorrent/session
 ExecStart=/var/lib/rtorrent/.nix-profile/bin/rtorrent \
+  -o system.daemon.set=true \
   -o session.path=/srv/rtorrent/session \
   -o directory.default=/srv/rtorrent/download \
   -o network.listen.port.range.set=6895-6895

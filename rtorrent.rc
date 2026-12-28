@@ -9,8 +9,9 @@
 # VAR commands in 0.16.x — the `.set` suffix is required (README,
 # "Running in production").
 
-# --- headless operation (comment out for interactive use) -----------
-system.daemon.set=true
+# --- headless operation (OFF by default: the PS canvas UI runs in a
+# terminal) — uncomment for headless runs (systemd, no tty) ----------
+#system.daemon.set=true
 
 # --- fixed listen port (for port forwarding) -------------------------
 network.listen.port.set=56377
