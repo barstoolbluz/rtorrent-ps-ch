@@ -159,6 +159,8 @@ the pinned sources, one build + smoke test at a time.
 ```bash
 ./bootstrap.sh          # build + symlink ~/.local/bin/rtorrent, then run
 nix run .#              # same, straight from the flake
+nix develop            # dev shell: rtorrent + test deps (tmux/python3)
+                       # + C++ toolchain against the pinned libtorrent
 ```
 
 rTorrent reads `~/.rtorrent.rc`; session/download state from the 0.9.x

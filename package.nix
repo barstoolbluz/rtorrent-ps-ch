@@ -12,6 +12,7 @@
 # ui.keymap.style) and a ui.color.* set — those are NOT ported again.
 {
   lib,
+  callPackage,
   stdenv,
   fetchgit,
   autoreconfHook,
@@ -26,40 +27,8 @@
 }:
 
 let
-  libtorrent-rakshasa = stdenv.mkDerivation rec {
-    pname = "libtorrent-rakshasa";
-    version = "0.16.32";
-
-    src = fetchgit {
-      url = "https://github.com/rakshasa/libtorrent";
-      rev = "ec16aea3c7770278ce22381096ec0513fe51d00d"; # tag v0.16.32
-      hash = "sha256-Yf6UkOSKftihLX7F7XObsnX9/yTZBeHAHapbNs0r4mQ=";
-    };
-
-    strictDeps = true;
-
-    nativeBuildInputs = [
-      autoreconfHook
-      pkg-config
-    ];
-    buildInputs = [
-      cppunit
-      curl
-      openssl
-      zlib
-    ];
-
-    configureFlags = [ "--enable-aligned=yes" ];
-
-    enableParallelBuilding = true;
-
-    meta = {
-      description = "BitTorrent library written in C++ (rakshasa/libtorrent 0.16.32)";
-      homepage = "https://github.com/rakshasa/libtorrent";
-      license = lib.licenses.gpl2Plus;
-      platforms = lib.platforms.linux;
-    };
-  };
+  # Pinned libtorrent-rakshasa 0.16.32 (see libtorrent.nix).
+  libtorrent-rakshasa = callPackage ./libtorrent.nix { };
 
   rtorrent = stdenv.mkDerivation rec {
     pname = "rtorrent";
