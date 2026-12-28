@@ -202,6 +202,7 @@ Wants=network-online.target
 
 [Service]
 User=rtorrent
+ExecStartPre=/bin/mkdir -p /srv/rtorrent/session
 ExecStart=/var/lib/rtorrent/.nix-profile/bin/rtorrent \
   -o session.path=/srv/rtorrent/session \
   -o directory.default=/srv/rtorrent/download \
@@ -217,9 +218,12 @@ WantedBy=multi-user.target
 ```
 
 Or put `system.daemon.set=true` (plus any other settings) in the
-service user's `~/.rtorrent.rc` and drop the `-o` flags. The binary
-includes XML-RPC support (`--with-xmlrpc-tinyxml2`) for remote
-control.
+service user's `~/.rtorrent.rc` and drop the `-o` flags (a ready-made
+production rc ships at the repo root — `rtorrent.rc`). Remote control
+in 0.16.x is via SCGI (`network.scgi.open_port` /
+`network.scgi.open_local`; there are no XML-RPC server commands in
+0.16.32). Remember: the session directory must exist before the first
+run (`mkdir -p`).
 
 ## Testing
 

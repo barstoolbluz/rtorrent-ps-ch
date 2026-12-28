@@ -1,0 +1,57 @@
+# rtorrent.rc — production config for the rtorrent-ps-ch port (0.16.32).
+#
+# Install: copy to the service user's ~/.rtorrent.rc (or point your
+# process manager at it). Everything here overrides the built-in
+# defaults, which already handle periodic session saves (every 20 min)
+# and a low-disk-space guard.
+#
+# Heads-up: the bare `system.daemon=true` form is a silent no-op for
+# VAR commands in 0.16.x — the `.set` suffix is required (README,
+# "Running in production").
+
+# --- headless operation (comment out for interactive use) -----------
+system.daemon.set=true
+
+# --- fixed listen port (for port forwarding) -------------------------
+network.listen.port.set=56377
+
+# --- paths (~ expands via $HOME) -------------------------------------
+# The session dir must exist before the first run (rtorrent will not
+# create it: "Could not lock session directory"); mkdir -p first:
+#   mkdir -p ~/rtorrent/session
+# The work dir is created automatically when torrents are added.
+directory.default.set=~/rtorrent/work/
+session.path.set=~/rtorrent/session/
+
+# --- protocol encryption: prefer encrypted, allow plaintext ----------
+# strictest: protocol.encryption.set=require
+protocol.encryption.set=prefer
+
+# --- other options worth a look (uncomment to enable) ----------------
+# DHT: on | off | auto | disable (private trackers usually want off)
+#dht.mode.set=off
+
+# Per-torrent peer caps
+#throttle.max_peers.normal.set=50
+#throttle.max_peers.seed.set=20
+
+# Open-files cap (pair with systemd LimitNOFILE= when raising it)
+#network.max_open_files.set=128
+
+# Global rate caps in kB/s (0 = unlimited)
+#throttle.global_up.max_rate.set_kb=0
+#throttle.global_down.max_rate.set_kb=0
+
+# Seeding ratio limits (ratios are x1000: 3000 = 3.0)
+#group.seeding.ratio.enable=true
+#group.seeding.ratio.min.set=1000
+#group.seeding.ratio.max.set=3000
+
+# File permissions for new downloads
+#system.umask.set=022
+
+# Remote control — SCGI is the 0.16.x way (no XML-RPC server commands
+# exist in 0.16.32; the tinyxml2 build flag only backs rpc dialect
+# helpers)
+#network.scgi.open_port=5000
+#network.scgi.open_local=/run/rtorrent/scgi.sock
