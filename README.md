@@ -250,8 +250,10 @@ inbox and retries on the next sweep.
     #        --verify-timeout --remote-inbox
     #        (defaults match rtorrent.rc)
 
-For the OCI container, rtorrent only sees container-side paths, so
-`load.start` needs the inbox mapped — one flag:
+The OCI image runs this watcher itself (baked in — see "OCI image"), so
+for the container there is nothing to set up here. For a *host-side*
+watcher against the container's rtorrent, map the inbox — rtorrent only
+sees container-side paths, so `load.start` needs:
 
     ./watch-inbox.py --remote-inbox /root/rtorrent/start
 
@@ -304,11 +306,14 @@ fatal for a seeder. The entrypoint creates the `session/start/loaded/
 work` layout the rc expects, and on `stop` forwards SIGTERM to
 rtorrent and waits for the session save before exiting (exit 0).
 
-The SCGI socket lives inside the mounted volume
-(`/root/rtorrent/scgi.sock`), so host-side tooling reaches the
-container's rtorrent directly — feed it with `watch-inbox.py` plus the
-path mapping (`--remote-inbox /root/rtorrent/start`; `load.start` needs
-the path as *rtorrent* sees it, not the host path).
+The container is **fully self-contained**: `watch-inbox.py` and a
+stdlib-only python3 are baked into the image, and the entrypoint runs
+the watcher as a background process. Drop `.torrent` files into
+`~/rtorrent/start/` and they load automatically — confirmed loads move
+to `loaded/`, and the watcher's log is at `~/rtorrent/watch-inbox.log`
+inside the volume. No host-side process needed. (The SCGI socket is in
+the volume too, so host tooling can still drive rtorrent directly —
+`--remote-inbox` maps host paths for that case.)
 
 Two image `Env` entries are load-bearing (both verified empirically;
 see the comments in docker.nix):
