@@ -1,9 +1,11 @@
 # rtorrent-ps-ch
 
-> **Branch `port-0.16` (in progress):** porting the rTorrent-PS features
-> onto rTorrent 0.16.32 (current stable upstream). The `main` branch holds
-> the finished 0.9.8-based build — the drop-in replacement for the
-> `lesterbangs/rtorrent-ps-ch` docker image.
+> **Status: port complete, merged to `main`.** The rTorrent-PS features
+> are ported onto rTorrent 0.16.32 (current stable upstream) — the patch
+> series is applied and verified end-to-end. `main` is now the 0.16.32
+> build (the drop-in replacement for the `lesterbangs/rtorrent-ps-ch`
+> docker image); the finished 0.9.8-based build remains in `main`'s
+> history.
 
 ## Port status
 
@@ -30,7 +32,7 @@ download-list selection by a full page / to the ends.
   nothing to port.
 - Security fixes: DHT DoS (0.16.32), assorted issues (0.16.29+), DHT IPv6.
 
-### Still to port from rTorrent-PS-CH
+### Ported from rTorrent-PS-CH
 
 - [x] **`d.tracker_domain`** — domain of the download's "main" tracker
       (patch: `patches/0001-command-download-tracker-domain.patch`).
@@ -154,7 +156,7 @@ download-list selection by a full page / to the ends.
 Porting method: each feature lands as a patch under `patches/` applied to
 the pinned sources, one build + smoke test at a time.
 
-## Usage (once the port lands)
+## Usage
 
 ```bash
 ./bootstrap.sh          # build + symlink ~/.local/bin/rtorrent, then run
