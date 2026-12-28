@@ -164,6 +164,15 @@ nix run .#              # same, straight from the flake
 rTorrent reads `~/.rtorrent.rc`; session/download state from the 0.9.x
 docker image carries over (resume files are 0.9.x/0.16.x compatible).
 
+The compiled-in color defaults match rTorrent-PS out of the box. For the
+fuller 256-color look (odd/even row backgrounds, numeric progress
+colors, `custom9`), append the bundled example scheme to your rc —
+0.16.x has no rc `include` directive:
+
+```bash
+cat examples/color_scheme256.rc >> ~/.rtorrent.rc
+```
+
 ## Testing
 
 ```bash
