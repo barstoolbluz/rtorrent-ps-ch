@@ -314,11 +314,17 @@ see the comments in docker.nix):
 
 ### podman notes
 
-- Rootless podman: 56377 is unprivileged; moving to a port below 1024
-  needs `sysctl net.ipv4.ip_unprivileged_port_start` (and the image's
+- Ownership: under rootless podman the container's uid 0 maps to your
+  host uid, so files rtorrent writes into the bind mount are owned by
+  you — no chown needed. (Root-owned files only appear under rootful
+  podman/docker.)
+- Ports: 56377 is unprivileged, so `-p 56377:56377` works as-is under
+  rootless; a port below 1024 needs
+  `sysctl net.ipv4.ip_unprivileged_port_start` (and the image's
   `ExposedPorts` adjusted to match).
-- SELinux hosts: label the bind mount (`-v ~/rtorrent:/root/rtorrent:z`,
-  or `:Z` for a private label) or rtorrent cannot write into it.
+- SELinux: not needed on non-SELinux systems. On an enforcing host
+  (Fedora/RHEL), label the mount (`-v ~/rtorrent:/root/rtorrent:z`, or
+  `:Z` for private) or rtorrent cannot write into it.
 - The artifact is a plain docker-archive: `docker load` / `podman load`
   both accept it; the short name needs the `localhost/` prefix unless
   your registries.conf maps it.
