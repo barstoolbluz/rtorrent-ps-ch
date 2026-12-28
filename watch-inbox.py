@@ -26,6 +26,10 @@ Polling only — no inotify dependency. Defaults match the production
 rtorrent.rc: inbox ~/rtorrent/start, socket ~/rtorrent/scgi.sock,
 downloads land in directory.default (~/rtorrent/work).
 
+If rtorrent runs in a container (the OCI image), the path rtorrent sees
+differs from this host's — map the inbox with --remote-inbox (e.g.
+--remote-inbox /root/rtorrent/start) so load.start gets an openable path.
+
 Run under systemd (see README "Watching the inbox") or by hand:
 
     ./watch-inbox.py --once          # single sweep
@@ -104,7 +108,7 @@ def unique_dest(dest: Path) -> Path:
 
 
 def sweep(inbox: Path, scgi: Path, loaded: Path, settle: float,
-          view: str, verify_timeout: float) -> None:
+          view: str, verify_timeout: float, remote_inbox: str | None = None) -> None:
     try:
         count = rpc_view_size(scgi, view)
     except (OSError, RuntimeError) as e:
@@ -119,7 +123,12 @@ def sweep(inbox: Path, scgi: Path, loaded: Path, settle: float,
         if time.time() - st.st_mtime < settle:
             continue  # still being copied in
         try:
-            scgi_rpc(str(scgi), "load.start", str(f))
+            # The path must be valid in rtorrent's OWN filesystem
+            # namespace — for a containerized rtorrent that is the
+            # container-side path, not this host's (--remote-inbox).
+            load_path = (f"{remote_inbox.rstrip('/')}/{f.name}"
+                         if remote_inbox else str(f))
+            scgi_rpc(str(scgi), "load.start", load_path)
             if not wait_loaded(scgi, view, count, verify_timeout):
                 raise RuntimeError(
                     f"load not confirmed within {verify_timeout:g}s "
@@ -139,6 +148,10 @@ def main() -> None:
                     help="directory to watch (default: %(default)s)")
     ap.add_argument("--scgi", default="~/rtorrent/scgi.sock",
                     help="rtorrent SCGI unix socket (default: %(default)s)")
+    ap.add_argument("--remote-inbox", default=None,
+                    help="inbox path as rtorrent sees it — set when "
+                         "rtorrent runs in a container (e.g. "
+                         "/root/rtorrent/start); default: same as --inbox")
     ap.add_argument("--loaded", default="~/rtorrent/loaded",
                     help="where processed files go (default: %(default)s)")
     ap.add_argument("--view", default="main",
@@ -163,9 +176,12 @@ def main() -> None:
     inbox.mkdir(parents=True, exist_ok=True)
     loaded.mkdir(parents=True, exist_ok=True)
 
-    print(f"watching {inbox} (socket {scgi}, interval {args.interval}s)", flush=True)
+    print(f"watching {inbox} (socket {scgi}, interval {args.interval}s"
+          + (f", remote inbox {args.remote_inbox}" if args.remote_inbox else "")
+          + ")", flush=True)
     while True:
-        sweep(inbox, scgi, loaded, args.settle, args.view, args.verify_timeout)
+        sweep(inbox, scgi, loaded, args.settle, args.view,
+              args.verify_timeout, args.remote_inbox)
         if args.once:
             break
         time.sleep(args.interval)
