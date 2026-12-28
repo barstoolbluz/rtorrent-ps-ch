@@ -5,8 +5,11 @@
 # rtorrent unchanged, e.g.:
 #
 #   ./bootstrap.sh                 # build + run interactively
-#   ./bootstrap.sh -- -D           # daemon mode
 #   ./bootstrap.sh -- -o session.path=/srv/rt/session
+#
+# Note: rTorrent 0.16.x has no daemonize flag (-D enables deprecated
+# commands instead). Headless runs use `system.daemon.set=true` in the
+# rc — see README.md ("Running in production").
 #
 # rTorrent reads ~/.rtorrent.rc; see README.md for migrating from the
 # docker image.

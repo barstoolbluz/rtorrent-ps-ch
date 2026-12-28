@@ -173,6 +173,52 @@ colors, `custom9`), append the bundled example scheme to your rc —
 cat examples/color_scheme256.rc >> ~/.rtorrent.rc
 ```
 
+## Running in production
+
+The flake builds a self-contained binary — no docker image needed.
+rTorrent 0.16.x starts the curses UI at launch unless daemon mode is
+on; headless runs (systemd, no tty) need:
+
+    system.daemon.set=true
+
+**Trap:** the classic bare `system.daemon=true` form is a silent no-op
+for VAR commands in 0.16.x — the `.set` suffix is required (verified:
+the bare form reads back 0, `.set` reads back 1).
+
+With daemon mode on there is no curses and no stdin polling, so the
+process runs fine under systemd with plain `/dev/null` stdio. SIGINT
+and SIGTERM both shut down cleanly.
+
+```ini
+# one-time: install into a profile so the build is kept out of the GC
+# (as the service user, e.g. sudo -u rtorrent nix profile install ...)
+# /etc/systemd/system/rtorrent.service
+[Unit]
+Description=rTorrent (rtorrent-ps-ch port)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=rtorrent
+ExecStart=/var/lib/rtorrent/.nix-profile/bin/rtorrent \
+  -o session.path=/srv/rtorrent/session \
+  -o directory.default=/srv/rtorrent/download \
+  -o network.listen.port.range.set=6895-6895
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/rtorrent
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Or put `system.daemon.set=true` (plus any other settings) in the
+service user's `~/.rtorrent.rc` and drop the `-o` flags. The binary
+includes XML-RPC support (`--with-xmlrpc-tinyxml2`) for remote
+control.
+
 ## Testing
 
 ```bash
