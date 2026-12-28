@@ -19,8 +19,8 @@ network.listen.port.set=56377
 # The session dir must exist before the first run (rtorrent will not
 # create it: "Could not lock session directory"); mkdir -p first:
 #   mkdir -p ~/rtorrent/session
-# The work dir is created automatically when torrents are added.
-directory.default.set=~/rtorrent/work/
+# The start dir is created automatically when torrents are added.
+directory.default.set=~/rtorrent/start/
 session.path.set=~/rtorrent/session/
 
 # --- protocol encryption: prefer encrypted, allow plaintext ----------
