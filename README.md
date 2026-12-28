@@ -268,6 +268,61 @@ ReadWritePaths=/home/rtorrent/rtorrent
 WantedBy=multi-user.target
 ```
 
+## OCI image
+
+`nix build .#dockerImage` produces a self-contained docker-archive
+tarball. Load it with docker or podman and run:
+
+```bash
+nix build .#dockerImage
+podman load < result        # → localhost/rtorrent-ps-ch:0.16.32
+
+mkdir -p ~/rtorrent/{session,start,loaded,work}
+podman run -d --name rt -p 56377:56377 \
+    -v ~/rtorrent:/root/rtorrent localhost/rtorrent-ps-ch:0.16.32
+
+podman exec -it rt tmux attach -t rt    # interact (byobu status bar included)
+# detach: Ctrl-a d — rtorrent keeps seeding; reattach anytime
+podman stop rt                          # session saved, exit 0
+```
+
+rtorrent runs in a **detached tmux session inside the container**,
+launched through **byobu** (status bar + F-key bindings: F1 help, F2
+new window, F3 previous window; byobu moves the prefix to `Ctrl-a`,
+with `F12` as an alternate prefix). That gives interactive control
+*and* survival across client disconnects — a plain `podman run -it`
+would SIGHUP rtorrent the moment the terminal goes away, which is
+fatal for a seeder. The entrypoint creates the `session/start/loaded/
+work` layout the rc expects, and on `stop` forwards SIGTERM to
+rtorrent and waits for the session save before exiting (exit 0).
+
+The SCGI socket lives inside the mounted volume
+(`/root/rtorrent/scgi.sock`), so host-side tooling works unchanged —
+`watch-inbox.py` can feed the container's rtorrent from a host inbox
+directory.
+
+Two image `Env` entries are load-bearing (both verified empirically;
+see the comments in docker.nix):
+
+- `BYOBU_TERM=tmux-256color` — byobu's tmux profile does
+  `set -g default-terminal "$BYOBU_TERM"`, and the launcher only
+  computes it when unset; with no TTY to probe it falls back to
+  `screen` (8 colors), and rtorrent refuses to start — its
+  `bold bright red` color definition is index 9 ≥ 8.
+- `LANG=C.UTF-8` — without a UTF-8 locale the tmux server mangles the
+  canvas's multibyte glyphs (`⇳ ❢ ☢ …` render as `~`).
+
+### podman notes
+
+- Rootless podman: 56377 is unprivileged; moving to a port below 1024
+  needs `sysctl net.ipv4.ip_unprivileged_port_start` (and the image's
+  `ExposedPorts` adjusted to match).
+- SELinux hosts: label the bind mount (`-v ~/rtorrent:/root/rtorrent:z`,
+  or `:Z` for a private label) or rtorrent cannot write into it.
+- The artifact is a plain docker-archive: `docker load` / `podman load`
+  both accept it; the short name needs the `localhost/` prefix unless
+  your registries.conf maps it.
+
 ## Testing
 
 ```bash

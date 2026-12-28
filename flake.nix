@@ -22,8 +22,11 @@
         );
     in
     {
-      packages = forAllSystems (pkgs: {
-        default = pkgs.callPackage ./package.nix { };
+      packages = forAllSystems (pkgs: let
+        rtorrent = pkgs.callPackage ./package.nix { };
+      in {
+        default = rtorrent;
+        dockerImage = pkgs.callPackage ./docker.nix { inherit rtorrent; };
       });
 
       apps = forAllSystems (pkgs: {
