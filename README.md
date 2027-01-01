@@ -352,6 +352,36 @@ see the comments in docker.nix):
   both accept it; the short name needs the `localhost/` prefix unless
   your registries.conf maps it.
 
+### Quadlet service — boot survival & other machines
+
+`quadlet/rt.container` + `install.sh` run the container as a systemd user
+service via quadlet: autostart at boot (linger), `Restart=always` (15 s)
+self-heals rtorrent exits, `MemoryMax=2G` keeps a rogue process inside its
+cgroup, and **TCP and UDP** 56377 are both published (DHT inbound included).
+
+On the target machine (image first — see above):
+
+```bash
+git clone https://github.com/barstoolbluz/rtorrent-ps-ch
+cd rtorrent-ps-ch
+nix build .#dockerImage && podman load < result
+./install.sh          # idempotent; unchanged+active = pure no-op
+```
+
+Then manage it with systemd, never the podman CLI:
+
+```bash
+systemctl --user status rt      # podman stop rt is undone by Restart=always
+systemctl --user restart rt     # --replace recreates the container from the unit
+```
+
+Notes: `systemctl enable` refuses generator-produced units on current
+systemd, so install.sh wires `default.target` through a wants-symlink into
+`/run/user/$UID/systemd/generator/` instead. Linger is enabled
+automatically when polkit allows; otherwise the script prints the sudo
+one-liner. Data stays in `~/rtorrent` — rsync it to a new machine to seed
+the same torrents (the entrypoint recreates the directory layout itself).
+
 ## Testing
 
 ```bash

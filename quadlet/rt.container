@@ -1,0 +1,32 @@
+# rt.container — quadlet unit for the rtorrent-ps-ch seeder.
+#
+# Manage with systemd, not the podman CLI:
+#   systemctl --user {start,stop,restart,status} rt
+# (`podman stop rt` would be undone by Restart=always.)
+
+[Unit]
+Description=rtorrent-ps-ch seeding container (rtorrent 0.16.32 + inbox watcher)
+
+[Container]
+Image=localhost/rtorrent-ps-ch:0.16.32
+ContainerName=rt
+
+# host:56377 -> container:56377, TCP (peers) and UDP (DHT)
+PublishPort=56377:56377
+PublishPort=56377:56377/udp
+
+# persistent seeder data (start/ session/ loaded/ work/ + scgi.sock)
+Volume=%h/rtorrent:/root/rtorrent
+
+# carried over from the original podman-run setup
+Environment="NO_PROXY=127.0.0.1,localhost,::1"
+Environment="no_proxy=127.0.0.1,localhost,::1"
+
+[Service]
+Restart=always
+RestartSec=15
+# belt-and-braces: a rogue rtorrent dies inside its cgroup, never host-wide
+MemoryMax=2G
+
+[Install]
+WantedBy=default.target
