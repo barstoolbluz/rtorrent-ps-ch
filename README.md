@@ -7,6 +7,80 @@
 > docker image); the finished 0.9.8-based build remains in `main`'s
 > history.
 
+## Install
+
+Two deployment modes — pick one:
+
+- **Container** (recommended for seeding boxes): the OCI image under a
+  systemd user service (quadlet) — autostart at boot, self-healing,
+  memory-capped. Procedure below; mechanism and quirks in *Quadlet
+  service*.
+- **Bare metal**: the flake's `rtorrent` binary under your own systemd
+  unit — see *Running in production* (and *Usage* for a quick local run).
+
+### Container — destination machine, start to finish
+
+Prerequisites: `git`, nix with flakes, podman (rootless is fine; edge
+cases — SELinux, sub-1024 ports — in *podman notes*).
+
+**1. Get the image onto the box:**
+
+```bash
+git clone https://github.com/barstoolbluz/rtorrent-ps-ch
+cd rtorrent-ps-ch
+nix build .#dockerImage
+podman load < result        # → localhost/rtorrent-ps-ch:0.16.32
+```
+
+**2. Decide the data.** A seeder's whole state lives in `~/rtorrent`
+(`session/ start/ loaded/ work/`):
+
+- *Carry over an existing volume:* stop the old seeder first (two
+  rtorrents writing one session corrupt it), then
+  `rsync -a oldbox:~/rtorrent/ ~/rtorrent/`, then **clear the inbox**
+  (`rm -rf ~/rtorrent/start/*`) — those torrents are already in
+  `session/`, and the watcher would retry them forever because
+  `view.size` never rises for an already-loaded torrent. Session files
+  from the old image load cleanly into 0.16.32 (verified end-to-end: a
+  0.9.x-era session loads fully).
+- *Fresh start:* skip this step; the entrypoint creates the layout on
+  first start.
+
+**3. Install:**
+
+```bash
+./install.sh        # idempotent — safe to re-run; pure no-op when unchanged
+```
+
+Installs the quadlet unit, enables linger (prints the sudo one-liner if
+polkit blocks it), wires autostart, starts and verifies the service.
+Confirm by hand:
+
+```bash
+systemctl --user is-active rt                          # active
+ss -tln | grep ':56377 ' && ss -uln | grep ':56377 '   # TCP + UDP listeners
+podman exec rt pgrep -c rtorrent                      # 1
+```
+
+**4. Run it.** systemd owns the container from here — never `podman stop
+rt` (`Restart=always` resurrects it):
+
+```bash
+systemctl --user status rt       # health
+systemctl --user restart rt      # apply unit/image changes
+systemctl --user stop rt         # clean shutdown, session saved
+journalctl --user -u rt -f       # logs
+```
+
+Day-to-day: drop `.torrent` files into `~/rtorrent/start/` — the
+baked-in watcher loads them and files confirmed loads into `loaded/`.
+Interactive control: `podman exec -it rt tmux attach -t rt` (detach:
+`Ctrl-a d`).
+
+**5. Let peers in:** forward **TCP and UDP 56377** on your router to this
+machine. If nothing comes in, check CGNAT first — router WAN IP ≠ public
+IP means no rule can help (outbound peers and DHT still work).
+
 ## Port status
 
 Base: vanilla rTorrent 0.16.32 + libtorrent-rakshasa 0.16.32 (pinned by
@@ -358,30 +432,7 @@ see the comments in docker.nix):
 service via quadlet: autostart at boot (linger), `Restart=always` (15 s)
 self-heals rtorrent exits, `MemoryMax=2G` keeps a rogue process inside its
 cgroup, and **TCP and UDP** 56377 are both published (DHT inbound included).
-
-On the target machine — needs nix (image build) and podman (rootless is
-fine; see "podman notes" above). Image first:
-
-```bash
-git clone https://github.com/barstoolbluz/rtorrent-ps-ch
-cd rtorrent-ps-ch
-nix build .#dockerImage && podman load < result
-./install.sh          # idempotent; unchanged+active = pure no-op
-```
-
-Then manage it with systemd, never the podman CLI:
-
-```bash
-systemctl --user status rt      # podman stop rt is undone by Restart=always
-systemctl --user restart rt     # --replace recreates the container from the unit
-```
-
-For inbound peers, forward TCP **and UDP** 56377 on your router to this
-machine (the unit publishes both). If nothing comes in, check CGNAT
-first — router WAN IP ≠ public IP means the ISP sits between you and
-the internet and no port rule can help (outbound peer connections and
-DHT still work). Verify from outside the LAN with a port checker, or
-watch the ℞ peer counts for incoming connections.
+The full destination-machine procedure is in *Install* above.
 
 Notes: `systemctl enable` refuses generator-produced units on current
 systemd, so install.sh wires `default.target` through a wants-symlink into
