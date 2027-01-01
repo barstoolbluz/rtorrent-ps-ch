@@ -290,7 +290,7 @@ nix build .#dockerImage
 podman load < result        # → localhost/rtorrent-ps-ch:0.16.32
 
 mkdir -p ~/rtorrent/{session,start,loaded,work}
-podman run -d --name rt -p 56377:56377 \
+podman run -d --name rt -p 56377:56377 -p 56377:56377/udp \
     -v ~/rtorrent:/root/rtorrent localhost/rtorrent-ps-ch:0.16.32
 
 podman exec -it rt tmux attach -t rt    # interact (byobu status bar included)
@@ -359,7 +359,8 @@ service via quadlet: autostart at boot (linger), `Restart=always` (15 s)
 self-heals rtorrent exits, `MemoryMax=2G` keeps a rogue process inside its
 cgroup, and **TCP and UDP** 56377 are both published (DHT inbound included).
 
-On the target machine (image first — see above):
+On the target machine — needs nix (image build) and podman (rootless is
+fine; see "podman notes" above). Image first:
 
 ```bash
 git clone https://github.com/barstoolbluz/rtorrent-ps-ch
@@ -374,6 +375,13 @@ Then manage it with systemd, never the podman CLI:
 systemctl --user status rt      # podman stop rt is undone by Restart=always
 systemctl --user restart rt     # --replace recreates the container from the unit
 ```
+
+For inbound peers, forward TCP **and UDP** 56377 on your router to this
+machine (the unit publishes both). If nothing comes in, check CGNAT
+first — router WAN IP ≠ public IP means the ISP sits between you and
+the internet and no port rule can help (outbound peer connections and
+DHT still work). Verify from outside the LAN with a port checker, or
+watch the ℞ peer counts for incoming connections.
 
 Notes: `systemctl enable` refuses generator-produced units on current
 systemd, so install.sh wires `default.target` through a wants-symlink into
